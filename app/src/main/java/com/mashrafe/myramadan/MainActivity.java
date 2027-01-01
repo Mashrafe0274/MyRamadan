@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="5.1";
+ static final String VERSION="5.2";
  String screen="home"; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -2106,8 +2106,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    {"5","My Gaming App","Play, win, level up.","promo_gaming_app","https://github.com/Mashrafe0274/MyGamingApp/releases/latest/download/MyGamingApp.apk","Play Now"},
    {"6","My GK Master","Grow knowledge, be a Master.","promo_gk_master","https://github.com/Mashrafe0274/MyGKMaster/releases/latest/download/MyGKMaster.apk","Open Now"},
    {"7","My Weather App","Weather, alerts and disasters.","promo_weather","https://github.com/Mashrafe0274/MyWeatherApp/releases/latest/download/MyWeatherApp.apk","Open Now"},
-   {"8","My Calculator Pro","Fast, exact, professional.","promo_calculator_pro","https://github.com/Mashrafe0274/MyCalculatorPro/releases/latest/download/MyCalculatorPro.apk","Open Now"},
-   {"9","My Theme","Dark themes, fonts & wallpapers.","promo_theme","https://github.com/Mashrafe0274/MyTheme/releases/latest/download/MyTheme.apk","Open Now"}};
+   {"8","My Calculator Pro","Fast, exact, professional.","promo_calculator_pro","https://github.com/Mashrafe0274/MyCalculatorPro/releases/latest/download/MyCalculatorPro.apk","Open Now"}};
   for(int i=0;i<apps.length;i+=2){LinearLayout rowL=row();rowL.setPadding(dp(14),0,dp(14),0);
    for(int j=i;j<Math.min(i+2,apps.length);j++){String[] a=apps[j];
     LinearLayout cd=col();cd.setBackground(round(CARD,16,LINE));cd.setPadding(dp(12),dp(12),dp(12),dp(12));
