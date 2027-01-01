@@ -44,6 +44,7 @@ public class Prayer {
     public static String bn2(int n){ return bn(n<10?"0"+n:""+n); }
     public static String bn(String s){ StringBuilder b=new StringBuilder();
         for(char c:s.toCharArray()) b.append(c>='0'&&c<='9'?(char)('০'+c-'0'):c); return b.toString(); }
+    static final String[] HIJRI_EN={"Muharram","Safar","Rabi al-Awwal","Rabi al-Thani","Jumada al-Awwal","Jumada al-Thani","Rajab","Shaban","Ramadan","Shawwal","Dhul-Qadah","Dhul-Hijjah"};
     static final String[] HIJRI={"মুহাররম","সফর","রবিউল আউয়াল","রবিউস সানি","জমাদিউল আউয়াল","জমাদিউস সানি","রজব","শাবান","রমজান","শাওয়াল","জিলকদ","জিলহজ"};
     public static int[] hijri(Calendar cal){
         try{ android.icu.util.IslamicCalendar ic=new android.icu.util.IslamicCalendar();
