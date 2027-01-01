@@ -2,13 +2,13 @@ package com.mashrafe.myramadan;
 import android.app.*;import android.content.*;import android.content.pm.PackageManager;
 import android.graphics.*;import android.graphics.drawable.*;import android.hardware.*;
 import android.location.*;import android.media.*;import android.net.Uri;import android.os.*;
-import android.speech.tts.TextToSpeech;import android.text.*;import android.view.*;
+import android.text.*;import android.view.*;
 import android.view.animation.*;import android.widget.*;
 import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java.util.*;
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="4.0";
+ static final String VERSION="5.0";
  String screen="home"; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -17,7 +17,7 @@ public class MainActivity extends Activity implements SensorEventListener{
  android.media.AudioManager audioMgr; android.media.AudioFocusRequest focusReq;
  boolean downloadCancelled=false; Dialog downloadDlg; long updateSnoozeUntil=0;
  Handler H=new Handler(Looper.getMainLooper()); Runnable ticker;
- MediaPlayer player; TextToSpeech tts; boolean ttsReady=false;
+ MediaPlayer player; int duaAudioIdx=-1; java.util.List<String> audioQueue=new ArrayList<>();
  SeekBar audioSeek; TextView audioTime,audioState; View audioPlayIcon; boolean audioPrepared=false,audioSeeking=false; String audioLabel=""; Runnable audioTicker;
  SensorManager sm; float azimuth=0; View compassView; TextView compassTxt;
  TextView countdownTxt; double countdownTargetH=-1; ArcView countdownArc; double countdownStartH=0;
@@ -67,8 +67,6 @@ public class MainActivity extends Activity implements SensorEventListener{
   root=new FrameLayout(this);root.setBackgroundColor(BG);setContentView(root);
   if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::onBackPressed);
-  tts=new TextToSpeech(this,s->{ttsReady=s==TextToSpeech.SUCCESS;
-   if(ttsReady){int r=tts.setLanguage(new Locale("ar")); if(r==TextToSpeech.LANG_MISSING_DATA||r==TextToSpeech.LANG_NOT_SUPPORTED)ttsReady=false;}});
   sm=(SensorManager)getSystemService(SENSOR_SERVICE);
   if(b!=null){screen=b.getString("screen","home");curSurah=b.getInt("curSurah",1);
    String st=b.getString("stack","");if(!st.isEmpty())for(String x:st.split(","))stack.addLast(x);}
@@ -90,7 +88,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   b.putString("stack",sb.toString());if(scroll!=null)scrollMap.put(screen,scroll.getScrollY());}
  @Override protected void onPause(){super.onPause();sm.unregisterListener(this);stopTicker();
   if(scroll!=null)scrollMap.put(screen,scroll.getScrollY());}
- @Override protected void onDestroy(){stopAudio();if(tts!=null)tts.shutdown();super.onDestroy();}
+ @Override protected void onDestroy(){stopAudio();super.onDestroy();}
  public void onSensorChanged(SensorEvent e){azimuth=e.values[0];if(compassView!=null)compassView.invalidate();
   if(compassTxt!=null)compassTxt.setText(compassText());}
  public void onAccuracyChanged(Sensor s,int a){}
@@ -117,7 +115,10 @@ public class MainActivity extends Activity implements SensorEventListener{
  GradientDrawable round(int color,int r,int stroke){GradientDrawable g=new GradientDrawable();
   g.setColor(color);g.setCornerRadius(dp(r));if(stroke!=0)g.setStroke(dp(1),stroke);return g;}
  TextView tv(String s,float sp,int color,boolean bold){TextView t=new TextView(this);
-  t.setText(s);t.setTextSize(sp);t.setTextColor(color);t.setLineSpacing(dp(3),1.12f);
+  // Fixed type scale in dp: some text was abnormally huge, some tiny,
+  // and phone font-scale made it worse. Clamp small labels up.
+  if(sp<12f)sp=12f;
+  t.setText(s);t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,sp);t.setTextColor(color);t.setLineSpacing(dp(3),1.12f);
   t.setTypeface(bold&&sp>=16.5f&&SERIF!=null?SERIF:bold&&SEMIB!=null?SEMIB:SANS);
   t.setIncludeFontPadding(true);return t;}
  TextView heading(String s,float sp,int color){TextView t=tv(s,sp,color,true);
@@ -138,8 +139,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   flp.setMargins(dp(16),dp(8),dp(16),dp(7));f.setLayoutParams(flp);
   f.setBackground(round(dark?0xFF0B3527:0xFFE7EDDA,26,GOLD));f.setElevation(dp(4));
   PatternView pv=new PatternView();f.addView(pv,new FrameLayout.LayoutParams(-1,-1));
-  LinearLayout l=col();l.setPadding(dp(22),dp(20),dp(84),dp(20));
-  l.addView(heading(title,27,dark?TX:DEEP));
+  LinearLayout l=col();l.setPadding(dp(20),dp(17),dp(76),dp(17));
+  l.addView(heading(title,22,dark?TX:DEEP));
   if(sub!=null&&!sub.isEmpty()){TextView st=tv(sub,13.5f,dark?MUT:0xFF52665A,false);
    st.setPadding(0,dp(5),0,0);l.addView(st);}
   f.addView(l);
@@ -176,7 +177,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout wrap=col();wrap.addView(f);return wrap;}
  void addGap(LinearLayout l,int h){View v=new View(this);v.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(h)));l.addView(v);}
  Button btn(String s,boolean primary){Button b=new Button(this);b.setText(s);b.setAllCaps(false);
-  b.setTextSize(15);b.setTypeface(SEMIB);b.setLetterSpacing(0.01f);
+  b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,15);b.setTypeface(SEMIB);b.setLetterSpacing(0.01f);
   b.setTextColor(primary?0xFF1C2A1A:TX);b.setMinimumHeight(dp(52));b.setElevation(primary?dp(3):0);
   GradientDrawable bgd=round(primary?GOLD:CARD2,28,primary?0:LINE);
   android.graphics.drawable.RippleDrawable rip=new android.graphics.drawable.RippleDrawable(
@@ -191,7 +192,10 @@ public class MainActivity extends Activity implements SensorEventListener{
   t.setLayoutParams(lp);return t;}
  // professional drawn icons
  class Icon extends View{String kind;int color;Icon(String k,int c){super(MainActivity.this);kind=k;color=c;}
-  protected void onMeasure(int w,int h){setMeasuredDimension(dp(26),dp(26));}
+  protected void onMeasure(int w,int h){
+   int ws=MeasureSpec.getMode(w)==MeasureSpec.EXACTLY?MeasureSpec.getSize(w):dp(26);
+   int hs=MeasureSpec.getMode(h)==MeasureSpec.EXACTLY?MeasureSpec.getSize(h):dp(26);
+   setMeasuredDimension(ws,hs);}
   protected void onDraw(Canvas cv){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(color);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
    float W=getWidth(),Hh=getHeight(),u=W/24f;Path pa=new Path();
@@ -275,7 +279,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   ImageView im=new ImageView(this);im.setImageResource(R.mipmap.ic_launcher);
   im.setLayoutParams(new LinearLayout.LayoutParams(dp(132),dp(132)));l.addView(im);
   addGap(l,20);
-  TextView t=heading("My Ramadan",38,dark?0xFFF3EBD8:DEEP);t.setGravity(Gravity.CENTER);l.addView(t);
+  TextView t=heading("My Ramadan",32,dark?0xFFF3EBD8:DEEP);t.setGravity(Gravity.CENTER);l.addView(t);
   TextView en=tv("v"+VERSION,13,0xFFC9A44C,true);en.setGravity(Gravity.CENTER);
   en.setLetterSpacing(0.18f);l.addView(en);
   addGap(l,14);
@@ -323,7 +327,7 @@ public class MainActivity extends Activity implements SensorEventListener{
  void show(String scr,boolean push,boolean silent,boolean back){
   if(scroll!=null&&!silent)scrollMap.put(screen,scroll.getScrollY());
   int keepScroll=silent&&scroll!=null?scroll.getScrollY():(back?scrollMap.getOrDefault(scr,0):0);
-  if(!scr.equals("surah"))stopAudio();
+  if(!scr.equals(screen)&&!scr.equals("surah")&&!scr.equals("dua"))stopAudio();
   if(push&&!scr.equals(screen)){
    if(stack.contains(scr)){while(!stack.isEmpty()&&!stack.peek().equals(scr))stack.pop();if(!stack.isEmpty())stack.pop();}
    else stack.push(screen);}
@@ -365,33 +369,37 @@ public class MainActivity extends Activity implements SensorEventListener{
   scroll.post(()->scroll.scrollTo(0,keepScroll));
  }
  LinearLayout header(String scr){
-  LinearLayout h=row();h.setPadding(dp(18),dp(14),dp(16),dp(8));
+  LinearLayout h=row();h.setPadding(dp(14),dp(12),dp(12),dp(6));
   boolean main=Arrays.asList("home","calendar","ibadah","quran","profile").contains(scr);
-  if(!main){LinearLayout b=iconCircle("back",CARD2,ACC,42);
-   b.setOnClickListener(v->onBackPressed());h.addView(b);addGapH(h,10);}
-  // logo circle like mockup
+  if(!main){LinearLayout b=iconCircle("back",CARD2,ACC,40);
+   b.setOnClickListener(v->onBackPressed());h.addView(b);addGapH(h,8);}
   FrameLayout logoF=new FrameLayout(this);
-  logoF.setBackground(round(dark?0xFF33523F:0xFFDCE6D2,24,0));
-  logoF.setLayoutParams(new LinearLayout.LayoutParams(dp(48),dp(48)));
+  logoF.setBackground(round(dark?0xFF33523F:0xFFDCE6D2,21,0));
+  logoF.setLayoutParams(new LinearLayout.LayoutParams(dp(42),dp(42)));
   Icon mi=new Icon("mosque",dark?0xFFF3EBD8:DEEP);
-  FrameLayout.LayoutParams mlp=new FrameLayout.LayoutParams(dp(30),dp(30));
+  FrameLayout.LayoutParams mlp=new FrameLayout.LayoutParams(dp(26),dp(26));
   mlp.gravity=Gravity.CENTER;logoF.addView(mi,mlp);
   logoF.setOnClickListener(v->{stack.clear();show("home",false);});
   h.addView(logoF);
-  LinearLayout tt=col();tt.setPadding(dp(12),0,0,0);
-  tt.addView(heading("My Ramadan",21,TX));
-  TextView en=tv("v"+VERSION,11,MUT,false);tt.addView(en);
+  LinearLayout tt=col();tt.setPadding(dp(10),0,dp(6),0);
+  TextView title=heading("My Ramadan",18,TX);
+  title.setMaxLines(1);title.setSingleLine(true);
+  title.setEllipsize(TextUtils.TruncateAt.END);
+  tt.addView(title);
+  tt.addView(tv("v"+VERSION,12,MUT,false));
   h.addView(tt,new LinearLayout.LayoutParams(0,-2,1));
-  LinearLayout gear=iconCircle("gear",CARD,ACC,44);gear.setContentDescription("Settings");
+  LinearLayout gear=iconCircle("gear",CARD,ACC,40);gear.setContentDescription("Settings");
   gear.setOnClickListener(v->show("settings",true));h.addView(gear);addGapH(h,8);
-  LinearLayout loc=row();loc.setBackground(round(CARD,22,LINE));
-  loc.setPadding(dp(12),dp(8),dp(14),dp(8));loc.setElevation(dp(2));
-  loc.addView(new Icon("pin",ACC));
-  LinearLayout lt=col();lt.setPadding(dp(6),0,0,0);
-  TextView locT=tv(inBangladesh()?locName()+", বাংলাদেশ":locName(),12.5f,TX,true);
-  locT.setMaxLines(1);locT.setEllipsize(TextUtils.TruncateAt.END);locT.setMaxWidth(dp(110));lt.addView(locT);
-  lt.addView(tv(L("Location বদলান","Change location"),11,MUT,false));
-  loc.addView(lt);loc.setOnClickListener(v->show("location",true));
+  LinearLayout loc=row();loc.setBackground(round(CARD,20,LINE));
+  loc.setPadding(dp(10),dp(9),dp(12),dp(9));loc.setElevation(dp(2));
+  loc.setContentDescription(L("Location বদলান","Change location"));
+  Icon pin=new Icon("pin",ACC);
+  pin.setLayoutParams(new LinearLayout.LayoutParams(dp(20),dp(20)));loc.addView(pin);
+  TextView locT=tv(locName(),13,TX,true);
+  locT.setMaxLines(1);locT.setSingleLine(true);
+  locT.setEllipsize(TextUtils.TruncateAt.END);locT.setMaxWidth(dp(76));
+  locT.setPadding(dp(4),0,0,0);loc.addView(locT);
+  loc.setOnClickListener(v->show("location",true));
   h.addView(loc);
   return h;
  }
@@ -412,7 +420,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    Icon ic=new Icon(it[3],sel?(dark?0xFFF3EBD8:DEEP):MUT);
    LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(dp(25),dp(25));
    ilp.gravity=Gravity.CENTER_HORIZONTAL;ic.setLayoutParams(ilp);b.addView(ic);
-   TextView bn=tv(en()?it[2]:it[1],11.5f,sel?TX:MUT,sel);bn.setGravity(Gravity.CENTER);b.addView(bn);
+   TextView bn=tv(en()?it[2]:it[1],12,sel?TX:MUT,sel);bn.setGravity(Gravity.CENTER);b.addView(bn);
    b.setContentDescription(it[2]);b.setMinimumHeight(dp(52));
    b.setOnClickListener(v->{if(screen.equals(it[0])){if(scroll!=null)scroll.smoothScrollTo(0,0);return;}
     stack.clear();scrollMap.remove(it[0]);show(it[0],false);});
@@ -508,7 +516,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   dl.addView(tv(wd[now.get(Calendar.DAY_OF_WEEK)-1],13,MUT,false));
   String[] bnMon={"জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"};
   dl.addView(heading(Prayer.bn(now.get(Calendar.DAY_OF_MONTH))+" "+bnMon[now.get(Calendar.MONTH)]
-    +" "+Prayer.bn(now.get(Calendar.YEAR)),25,TX));
+    +" "+Prayer.bn(now.get(Calendar.YEAR)),19,TX));
   dl.addView(tv(new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.ENGLISH).format(now.getTime()),12.5f,MUT,false));
   addGap(dl,7);
   TextView hijriChip=chip(Prayer.bn(hj[0])+" "+Prayer.HIJRI[hj[1]]+" "+Prayer.bn(hj[2])+" হিজরি",false);
@@ -539,7 +547,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   FrameLayout.LayoutParams mslp=new FrameLayout.LayoutParams(-1,dp(92));
   mslp.gravity=Gravity.BOTTOM;heroF.addView(ms,mslp);
   LinearLayout hc=col();hc.setPadding(dp(18),dp(20),dp(18),dp(18));
-  TextView ht=heading(toIftar?"ইফতারের বাকি সময়":"সেহরি শেষ হতে বাকি",23,TX);
+  TextView ht=heading(toIftar?"ইফতারের বাকি সময়":"সেহরি শেষ হতে বাকি",18,TX);
   ht.setGravity(Gravity.CENTER);hc.addView(ht);
   TextView hs=tv(toIftar?"Time until Iftar":"Time until Sehri ends",12.5f,MUT,false);
   hs.setGravity(Gravity.CENTER);hc.addView(hs);
@@ -548,7 +556,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   FrameLayout.LayoutParams alp=new FrameLayout.LayoutParams(-2,-2);
   alp.gravity=Gravity.CENTER_HORIZONTAL;arcF.addView(arc,alp);
   LinearLayout center=col();center.setGravity(Gravity.CENTER);
-  countdownTxt=tv(remainHMS(target,now),37,TX,true);
+  countdownTxt=tv(remainHMS(target,now),33,TX,true);
   countdownTxt.setGravity(Gravity.CENTER);countdownTxt.setLetterSpacing(0.02f);
   center.addView(countdownTxt);
   LinearLayout lab=row();lab.setGravity(Gravity.CENTER);
@@ -599,12 +607,12 @@ public class MainActivity extends Activity implements SensorEventListener{
    if(isNext)r.setBackground(round(dark?0xFF2C5B44:SAGE,20,0));
    r.addView(iconCircle(icons[i],isNext?(dark?0xFF3E6B50:0xFF9DBE9F):(dark?0xFF1B4332:0xFFF1E8CF),
      isNext?0xFFF3EBD8:GOLD,44));
-   TextView nm=tv("   "+(en()?PRAY_EN[i==0?0:i+1]:PRAY_BN[i==0?0:i+1]+"  "+PRAY_EN[i==0?0:i+1]),16.5f,
+   TextView nm=tv("   "+(en()?PRAY_EN[i==0?0:i+1]:PRAY_BN[i==0?0:i+1]+"  "+PRAY_EN[i==0?0:i+1]),15.5f,
      isNext?0xFFFFFFFF:TX,isNext);
    r.addView(nm,new LinearLayout.LayoutParams(0,-2,1));
    double showT=(tomorrow&&i==0)?times(tmw).fajr:pv[i];
    if(isNext){r.addView(tv(fmtT(showT)+"  ",15.5f,0xFFFFFFFF,true));
-    TextView nowChip=chip(tomorrow?"আগামীকাল":"● পরের ওয়াক্ত",false);
+    TextView nowChip=chip(tomorrow?"আগামীকাল":"● পরের",false);
     nowChip.setBackground(round(0xFFF3EBD8,18,0));nowChip.setTextColor(0xFF1E4636);
     r.addView(nowChip);}
    else{r.addView(tv(fmtT(showT),15.5f,TX,true));
@@ -684,13 +692,13 @@ public class MainActivity extends Activity implements SensorEventListener{
   if(pool.isEmpty())for(int i=0;i<Data.DUAS.length;i++)pool.add(i);
   int di=pool.get(Math.abs(now.get(Calendar.DAY_OF_YEAR))%pool.size());
   String[] d=Data.DUAS[di].split("\\|");
-  LinearLayout dcc=card();dcc.addView(heading("আজকের দোয়া — "+d[1],19,TX));
-  TextView ar=tv(d[2],24,GOLD,false);ar.setGravity(Gravity.RIGHT);
+  LinearLayout dcc=card();dcc.addView(heading("আজকের দোয়া — "+d[1],18,TX));
+  TextView ar=tv(d[2],22,GOLD,false);ar.setGravity(Gravity.RIGHT);
   if(ARAB!=null)ar.setTypeface(ARAB);dcc.addView(ar);
   dcc.addView(tv(d[3],15,ACC,false));dcc.addView(tv(d[4],15,TX,false));
   dcc.addView(tv("সূত্র: "+d[5],12,MUT,false));
   LinearLayout drr=row();
-  Button play=btn("▶ শুনুন",true);play.setOnClickListener(v->speakArabic(d[2]));
+  Button play=btn(Data.DUA_AUDIO[di].isEmpty()?L("▶ তিলাওয়াত নেই","▶ No audio"):L("▶ Online তিলাওয়াত","▶ Online recitation"),true);play.setOnClickListener(v->playDua(di,d[1]));
   Button all=btn("সব দোয়া",false);all.setOnClickListener(v->show("dua",true));
   drr.addView(play,new LinearLayout.LayoutParams(0,-2,1));drr.addView(all,new LinearLayout.LayoutParams(0,-2,1));
   dcc.addView(drr);page.addView(dcc);
@@ -756,12 +764,14 @@ public class MainActivity extends Activity implements SensorEventListener{
    LinearLayout r=row();
    r.addView(iconCircle("moon",dark?0xFF2C5B44:0xFFDCE6D2,dark?0xFFF3EBD8:DEEP,46));
    LinearLayout lt=col();lt.setPadding(dp(13),0,0,0);
-   lt.addView(tv(Prayer.bn(i+1)+" রমজান"+(today?" • আজ":""),17.5f,today?GOLD:TX,true));
+   lt.addView(tv(Prayer.bn(i+1)+" রমজান"+(today?" • আজ":""),16,today?GOLD:TX,true));
    lt.addView(tv(new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.ENGLISH).format(c.getTime())
      +" • "+Prayer.banglaDate(c),12,MUT,false));
    r.addView(lt,new LinearLayout.LayoutParams(0,-2,1));
-   if(i>=19&&(i+1)%2==0)r.addView(chip(L("আজ মাগরিবের পর ","Tonight: ")+num(i+2)+L("তম রাত — কদর হতে পারে","th night, may be Qadr"),true));
    cd.addView(r);
+   if(i>=19&&(i+1)%2==0){LinearLayout qw=row();
+    qw.addView(chip(L("আজ মাগরিবের পর ","Tonight: ")+num(i+2)+L("তম রাত — কদর হতে পারে","th night, may be Qadr"),true));
+    cd.addView(qw);}
    LinearLayout times=row();
    times.addView(miniTime("সেহরি শেষ",fmtT(sehriEnd(c))),new LinearLayout.LayoutParams(0,-2,1));
    times.addView(miniTime("ফজর",fmtT(t.fajr)),new LinearLayout.LayoutParams(0,-2,1));
@@ -801,9 +811,9 @@ public class MainActivity extends Activity implements SensorEventListener{
   Calendar now=Calendar.getInstance();
   String today=new SimpleDateFormat("yyyyMMdd",Locale.US).format(now.getTime());
   hero(L("ইবাদত","Ibadah"),L("আজকের আমল, রোজা ও নামাজ tracker","Today's deeds, fasting & prayer tracker"));
-  LinearLayout c=card();c.addView(heading("আজকের আমল checklist",19,TX));
+  LinearLayout c=card();c.addView(heading("আজকের আমল checklist",18,TX));
   String[] amal={"রোজা","ফজর","যোহর","আসর","মাগরিব","এশা","তারাবি","কুরআন তিলাওয়াত","সকালের যিকির","সন্ধ্যার যিকির","দান-সদকা","দরুদ শরিফ"};
-  for(String a:amal){CheckBox cb=new CheckBox(this);cb.setText(a);cb.setTextSize(16);cb.setTextColor(TX);cb.setTypeface(SANS);cb.setMinimumHeight(dp(48));
+  for(String a:amal){CheckBox cb=new CheckBox(this);cb.setText(a);cb.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,15.5f);cb.setTextColor(TX);cb.setTypeface(SANS);cb.setMinimumHeight(dp(48));
    cb.setChecked(P.getBoolean("amal_"+today+"_"+a,false));
    cb.setButtonTintList(android.content.res.ColorStateList.valueOf(SAGE));cb.setPadding(dp(6),dp(9),0,dp(9));
    cb.setOnCheckedChangeListener((v,ch)->{P.edit().putBoolean("amal_"+today+"_"+a,ch).apply();
@@ -869,9 +879,9 @@ public class MainActivity extends Activity implements SensorEventListener{
   String today=new SimpleDateFormat("yyyyMMdd",Locale.US).format(Calendar.getInstance().getTime());
   final int[] count={P.getInt("tasbih_"+cur,0)};
   final int[] dayCount={P.getInt("tasbih_day_"+today,0)};
-  TextView big=tv(num(count[0]),64,GOLD,true);big.setGravity(Gravity.CENTER);c.addView(big);
-  TextView ar=tv(curZ[1],30,GOLD,false);ar.setGravity(Gravity.CENTER);if(ARAB!=null)ar.setTypeface(ARAB);c.addView(ar);
-  TextView name=tv(cur,22,TX,true);name.setGravity(Gravity.CENTER);c.addView(name);
+  TextView big=tv(num(count[0]),50,GOLD,true);big.setGravity(Gravity.CENTER);c.addView(big);
+  TextView ar=tv(curZ[1],26,GOLD,false);ar.setGravity(Gravity.CENTER);if(ARAB!=null)ar.setTypeface(ARAB);c.addView(ar);
+  TextView name=tv(cur,19,TX,true);name.setGravity(Gravity.CENTER);c.addView(name);
   TextView mean=tv(curZ[2],14,MUT,false);mean.setGravity(Gravity.CENTER);c.addView(mean);
   ProgressBar pb=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
   pb.setMax(target);pb.setProgress(Math.min(target,count[0]%Math.max(1,target)==0&&count[0]>0?target:count[0]%target));
@@ -911,16 +921,15 @@ public class MainActivity extends Activity implements SensorEventListener{
  void pageNames(){
   hero(L("৯৯ নাম","99 Names"),L("মহান আল্লাহ তায়ালার ৯৯ নাম • আরবি ও অর্থসহ","99 Names of Allah with Arabic & meaning"));
   LinearLayout hc=card();
-  EditText q=new EditText(this);q.setTypeface(SANS);q.setHint(L("নাম খুঁজুন…","Search names…"));q.setTypeface(SANS);
+  EditText q=new EditText(this);q.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,15);q.setTypeface(SANS);q.setHint(L("নাম খুঁজুন…","Search names…"));q.setTypeface(SANS);
   q.setTextColor(TX);q.setHintTextColor(MUT);q.setBackground(round(CARD2,14,LINE));
   q.setPadding(dp(16),dp(12),dp(16),dp(12));hc.addView(q);
   LinearLayout brow=row();
   Button favB=btn(P.getBoolean("names_fav_only",false)?"★ "+L("সব দেখুন","Show all"):"☆ "+L("Favourite","Favourites"),false);
   favB.setOnClickListener(v->{P.edit().putBoolean("names_fav_only",!P.getBoolean("names_fav_only",false)).apply();show("names",false,true);});
-  Button playAll=btn("▶ "+L("সব শুনুন","Play all"),true);
-  playAll.setOnClickListener(v->{StringBuilder sb=new StringBuilder();
-   for(String n:Data.NAMES99){String[] pp=n.split("\\|");sb.append(pp.length>1?pp[1]:pp[0]).append(". ");}
-   speakArabic(sb.toString());});
+  Button playAll=btn("▶ "+L("তিলাওয়াত","Recitation"),true);
+  playAll.setOnClickListener(v->toast(L("৯৯ নামের যাচাই করা online তিলাওয়াত এখনো পাওয়া যায়নি — AI দিয়ে পড়ানো হবে না ইনশাআল্লাহ",
+   "No verified online recitation for the 99 Names yet — no AI voice")));
   brow.addView(favB,new LinearLayout.LayoutParams(0,-2,1));
   brow.addView(playAll,new LinearLayout.LayoutParams(0,-2,1));hc.addView(brow);
   hc.addView(tv(L("সূত্র: তিরমিজি ৩৫০৭-এর প্রসিদ্ধ তালিকা","Source: the well-known list in Tirmidhi 3507"),12,MUT,false));
@@ -937,14 +946,14 @@ public class MainActivity extends Activity implements SensorEventListener{
     LinearLayout cd=card();LinearLayout r=row();
     r.addView(tv(num(i+1),13,GOLD,true));
     LinearLayout lt=col();lt.setPadding(dp(12),0,0,0);
-    if(!arab.isEmpty()){TextView at=tv(arab,26,GOLD,false);if(ARAB!=null)at.setTypeface(ARAB);lt.addView(at);}
-    lt.addView(tv(bn,18,TX,true));lt.addView(tv(mean,13.5f,MUT,false));
+    if(!arab.isEmpty()){TextView at=tv(arab,22,GOLD,false);if(ARAB!=null)at.setTypeface(ARAB);lt.addView(at);}
+    lt.addView(tv(bn,16,TX,true));lt.addView(tv(mean,13.5f,MUT,false));
     r.addView(lt,new LinearLayout.LayoutParams(0,-2,1));
     TextView star=chip(fav?"★":"☆",fav);final int idx=i;
     star.setOnClickListener(v->{P.edit().putBoolean("fav_name_"+idx,!fav).apply();show("names",false,true);});
     r.addView(star);cd.addView(r);
-    final String speak=arab.isEmpty()?bn:arab;
-    cd.setOnClickListener(v->speakArabic(speak));box.addView(cd);}
+    cd.setOnClickListener(v->{P.edit().putBoolean("fav_name_"+idx,!fav).apply();show("names",false,true);});
+    box.addView(cd);}
    if(shown==0)box.addView(tv("  "+L("কিছু পাওয়া যায়নি","Nothing found"),15,MUT,false));};
   render.run();
   q.addTextChangedListener(new TextWatcher(){
@@ -975,7 +984,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   fc.setOnClickListener(v->fres.setText("মোট ফিতরা: ৳"+Prayer.bn(String.format(Locale.US,"%,.0f",num(per)*Math.round(num(members))))));
   c.addView(fc);page.addView(c);
  }
- EditText moneyInput(String hint){EditText e=new EditText(this);e.setHint(hint);
+ EditText moneyInput(String hint){EditText e=new EditText(this);e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,15);e.setHint(hint);
   e.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
   e.setTextColor(TX);e.setHintTextColor(MUT);e.setBackground(round(CARD2,18,LINE));e.setTypeface(SANS);
   e.setPadding(dp(18),dp(15),dp(18),dp(15));
@@ -1030,7 +1039,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   if(quranFailed){Button retry=btn(L("আবার load করুন","Retry load"),true);
    retry.setOnClickListener(v->{quranFailed=false;show("quran",false,true);});frow.addView(retry);}
   hc.addView(frow);
-  EditText search=new EditText(this);search.setTypeface(SANS);search.setHint(L("সূরা খুঁজুন… (নাম/নম্বর)","Search surah…"));search.setTypeface(SANS);
+  EditText search=new EditText(this);search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,15);search.setTypeface(SANS);search.setHint(L("সূরা খুঁজুন… (নাম/নম্বর)","Search surah…"));search.setTypeface(SANS);
   if(!surahQuery.isEmpty())search.setText(surahQuery);
   search.setTextColor(TX);search.setHintTextColor(MUT);search.setBackground(round(CARD,14,LINE));
   search.setPadding(dp(16),dp(12),dp(16),dp(12));
@@ -1078,7 +1087,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout h=row();
   h.addView(iconCircle(icon,dark?0xFF1B4332:0xFFF1E8CF,accent,46));
   LinearLayout t=col();t.setPadding(dp(12),0,0,0);
-  t.addView(heading(title,19,TX));t.addView(tv(subtitle,12,MUT,false));
+  t.addView(heading(title,18,TX));t.addView(tv(subtitle,12,MUT,false));
   h.addView(t,new LinearLayout.LayoutParams(0,-2,1));
   c.addView(h);
   View div=new View(this);div.setBackgroundColor(accent);
@@ -1097,9 +1106,9 @@ public class MainActivity extends Activity implements SensorEventListener{
    P.edit().putInt("quran_last_surah",s.n).apply();
    // identity card
    LinearLayout id=card();id.setPadding(dp(22),dp(20),dp(22),dp(20));
-   TextView arName=tv(s.ar,34,GOLD,false);arName.setGravity(Gravity.CENTER);
+   TextView arName=tv(s.ar,27,GOLD,false);arName.setGravity(Gravity.CENTER);
    if(ARAB!=null)arName.setTypeface(ARAB);id.addView(arName);
-   TextView bnName=heading("সূরা "+Data.SURAH_BN[s.n-1],23,TX);bnName.setGravity(Gravity.CENTER);id.addView(bnName);
+   TextView bnName=heading("সূরা "+Data.SURAH_BN[s.n-1],20,TX);bnName.setGravity(Gravity.CENTER);id.addView(bnName);
    TextView meta=tv(s.en+" • "+s.mean+" • "+(s.type.equals("Meccan")?"মাক্কী":"মাদানী")+" • "+Prayer.bn(s.ayahs)+" আয়াত",13,MUT,false);
    meta.setGravity(Gravity.CENTER);id.addView(meta);
    LinearLayout chips=row();chips.setGravity(Gravity.CENTER);chips.setPadding(0,dp(10),0,0);
@@ -1188,7 +1197,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    if(inChunk>0)chunks.add(new String[]{ca.toString(),cp.toString(),cm.toString()});
    if(s.n!=1&&s.n!=9){
     LinearLayout bis=surahSection("moon",L("বিসমিল্লাহ","Bismillah"),L("শুরু করার আগে","Before beginning"),GOLD);
-    TextView ba=tv("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",30,GOLD,false);ba.setGravity(Gravity.CENTER);
+    TextView ba=tv("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",26,GOLD,false);ba.setGravity(Gravity.CENTER);
     if(ARAB!=null)ba.setTypeface(ARAB);bis.addView(ba);
     TextView bp=tv("বিসমিল্লাহির রাহমানির রাহীম",16,ACC,true);bp.setGravity(Gravity.CENTER);bis.addView(bp);
     TextView bm=tv(L("পরম করুণাময়, অসীম দয়ালু মহান আল্লাহ তায়ালার নামে শুরু করছি।","In the name of Allah, the Most Gracious, the Most Merciful."),15,TX,false);
@@ -1209,7 +1218,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    Button bmBtn=btn("🔖 "+L("আয়াত bookmark","Ayah bookmark"),false);
    int savedAyah=P.getInt("bookmark_ayah_"+s.n,0);
    bmBtn.setText(savedAyah>0?"🔖 "+L("Bookmark: আয়াত ","Bookmark: ayah ")+num(savedAyah):"🔖 "+L("আয়াত bookmark","Ayah bookmark"));
-   bmBtn.setOnClickListener(v->{EditText inp=new EditText(this);inp.setInputType(InputType.TYPE_CLASS_NUMBER);
+   bmBtn.setOnClickListener(v->{EditText inp=new EditText(this);inp.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,15);inp.setInputType(InputType.TYPE_CLASS_NUMBER);
     inp.setHint("1 - "+s.ayahs);inp.setTypeface(SANS);
     dlg().setTitle(L("কোন আয়াত bookmark করবেন?","Bookmark which ayah?")).setView(inp)
      .setPositiveButton(L("Save","Save"),(d,w)->{try{int ay=Integer.parseInt(inp.getText().toString());
@@ -1285,7 +1294,12 @@ public class MainActivity extends Activity implements SensorEventListener{
     try{mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(P.getFloat("audio_speed",1f)));}catch(Exception e){}
     mp.setLooping(P.getBoolean("audio_repeat",false));mp.start();
     setAudioUi("❚❚  Pause",L("তিলাওয়াত চলছে…","Playing…"));startAudioTicker();showAudioNotification();});
-   player.setOnCompletionListener(mp->{setAudioUi("▶  আবার শুনুন",L("তিলাওয়াত শেষ","Finished"));
+   player.setOnCompletionListener(mp->{
+    if(!audioQueue.isEmpty()){String nx=audioQueue.remove(0);int keep=duaAudioIdx;
+     java.util.List<String> rest=new ArrayList<>(audioQueue);
+     playUrl(nx,audioLabel);duaAudioIdx=keep;audioQueue.clear();audioQueue.addAll(rest);return;}
+    duaAudioIdx=-1;
+    setAudioUi("▶  আবার শুনুন",L("তিলাওয়াত শেষ","Finished"));
     if(audioSeek!=null)audioSeek.setProgress(1000);cancelAudioNotification();});
    player.setOnErrorListener((mp,w,e)->{audioPrepared=false;
     try{mp.release();}catch(Exception ex){}if(player==mp)player=null;
@@ -1320,8 +1334,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   if(audioTicker!=null)H.removeCallbacks(audioTicker);
   if(player!=null){try{player.stop();}catch(Exception e){}
    try{player.release();}catch(Exception e){}player=null;}
-  audioPrepared=false;
-  if(tts!=null)tts.stop();}
+  audioPrepared=false;duaAudioIdx=-1;audioQueue.clear();}
  void downloadSurah(Surah s){String rec=P.getString("reciter","ar.alafasy");
   File cache=new File(getCacheDir(),"surah_"+rec+"_"+s.n+".mp3");
   if(cache.exists()&&cache.length()>10000){toast(L("আগেই download করা আছে ✓","Already downloaded ✓"));return;}
@@ -1336,21 +1349,36 @@ public class MainActivity extends Activity implements SensorEventListener{
     if(!tmp.renameTo(cache))throw new IOException();
     H.post(()->toast(L("Download হয়েছে ✓ এখন offline চলবে","Downloaded ✓ plays offline")));
    }catch(Exception e){H.post(()->toast(L("Download হয়নি — internet check করুন","Download failed")));}}).start();}
- void speakArabic(String text){
-  if(ttsReady){if(tts.isSpeaking()){tts.stop();toast(L("বন্ধ করা হয়েছে","Stopped"));}
-   else{tts.speak(text,TextToSpeech.QUEUE_FLUSH,null,"dua");toast(L("শোনানো হচ্ছে… আবার চাপলে বন্ধ হবে","Playing… tap again to stop"));}}
-  else toast(L("এই phone-এ আরবি voice নেই — উচ্চারণ পড়ে নিন","No Arabic voice on this phone"));
+ // Dua audio: online human recitation only (Hisnul Muslim / Alafasy Quran).
+ // Never AI/TTS. Empty URL = no verified human recording found yet.
+ void playDua(int idx,String title){
+  String url=(idx>=0&&idx<Data.DUA_AUDIO.length)?Data.DUA_AUDIO[idx]:"";
+  if(url.isEmpty()){toast(L("এই দোয়ার online তিলাওয়াত এখনো পাওয়া যায়নি — উচ্চারণ পড়ে নিন ইনশাআল্লাহ",
+   "No online recitation found for this dua yet"));return;}
+  if(player!=null&&duaAudioIdx==idx){
+   if(audioPrepared&&player.isPlaying()){player.pause();toast(L("Pause করা আছে","Paused"));}
+   else if(audioPrepared){player.start();toast(L("তিলাওয়াত চলছে…","Playing…"));}
+   else toast(L("Audio load হচ্ছে…","Loading audio…"));
+   return;}
+  String[] urls=url.split(",");
+  playUrl(urls[0],title); // playUrl->stopAudio clears queue/idx, set after
+  duaAudioIdx=idx;
+  audioQueue.clear();for(int i=1;i<urls.length;i++)audioQueue.add(urls[i]);
+  toast(L("Online তিলাওয়াত চলছে… আবার চাপলে Pause","Online recitation playing… tap again to pause"));
  }
  // ---------- DUA ----------
  void pageDua(){
   hero(L("দোয়া ও যিকির","Dua & Dhikr"),L("আরবি + বাংলা উচ্চারণ + অর্থ + সূত্র","Arabic + pronunciation + meaning + source"));
   LinearLayout hc=card();
-  EditText q=new EditText(this);q.setTypeface(SANS);q.setHint(L("দোয়া খুঁজুন…","Search dua…"));q.setTypeface(SANS);
+  EditText q=new EditText(this);q.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,15);q.setTypeface(SANS);q.setHint(L("দোয়া খুঁজুন…","Search dua…"));q.setTypeface(SANS);
   q.setTextColor(TX);q.setHintTextColor(MUT);q.setBackground(round(CARD2,14,LINE));
   q.setPadding(dp(16),dp(12),dp(16),dp(12));if(!duaQuery.isEmpty())q.setText(duaQuery);hc.addView(q);
   TextView favChip=chip("★ "+L("Favourite দোয়া","Favourite duas"),P.getBoolean("dua_fav_only",false));
   favChip.setOnClickListener(v->{P.edit().putBoolean("dua_fav_only",!P.getBoolean("dua_fav_only",false)).apply();show("dua",false,true);});
-  hc.addView(favChip);page.addView(hc);
+  hc.addView(favChip);
+  hc.addView(tv(L("তিলাওয়াত: online আসল মানুষের কণ্ঠ (Hisnul Muslim / কুরআন তিলাওয়াত) — AI দিয়ে পড়ানো হয় না ইনশাআল্লাহ।",
+   "Recitation: real human voice online (Hisnul Muslim / Quran) — never AI."),12.5f,MUT,false));
+  page.addView(hc);
   LinkedHashSet<String> cats=new LinkedHashSet<>();
   for(String d:Data.DUAS)cats.add(d.split("\\|")[0]);
   String sel=P.getString("dua_cat","সব");
@@ -1369,15 +1397,21 @@ public class MainActivity extends Activity implements SensorEventListener{
     if(!query.isEmpty()&&!(d[1].contains(query)||d[0].contains(query)||d[3].contains(query)||d[4].contains(query)))continue;
     shown++;
     LinearLayout cd=card();LinearLayout r=row();
-    r.addView(heading(d[1],17.5f,TX),new LinearLayout.LayoutParams(0,-2,1));
-    r.addView(chip(d[0],false));
+    TextView dtitle=heading(d[1],17,TX);dtitle.setMaxLines(2);
+    r.addView(dtitle,new LinearLayout.LayoutParams(0,-2,1));
     TextView star=chip(fav?"★":"☆",fav);final int idx=di;
     star.setOnClickListener(v->{P.edit().putBoolean("fav_dua_"+idx,!fav).apply();show("dua",false,true);});
-    r.addView(star);
-    LinearLayout play=iconBtn("play",L("শুনুন","Listen"),false,v->speakArabic(d[2]));r.addView(play);
-    LinearLayout sh=iconBtn("share","",false,v->shareText(d[1]+"\n"+d[2]+"\n"+d[3]+"\n"+d[4]+"\nসূত্র: "+d[5]+" (My Ramadan)"));
-    r.addView(sh);cd.addView(r);
-    TextView ar=tv(d[2],25,GOLD,false);ar.setGravity(Gravity.RIGHT);if(ARAB!=null)ar.setTypeface(ARAB);cd.addView(ar);
+    r.addView(star);cd.addView(r);
+    LinearLayout arow=row();
+    arow.addView(chip(d[0],false));
+    Button playB=btn(Data.DUA_AUDIO[idx].isEmpty()
+      ?L("▶ তিলাওয়াত পাওয়া যায়নি","▶ No recitation found")
+      :L("▶ Online তিলাওয়াত শুনুন","▶ Listen online"),!Data.DUA_AUDIO[idx].isEmpty());
+    playB.setOnClickListener(v->playDua(idx,d[1]));
+    arow.addView(playB,new LinearLayout.LayoutParams(0,-2,1));
+    LinearLayout sh=iconBtn("share",L("Share","Share"),false,v->shareText(d[1]+"\n"+d[2]+"\n"+d[3]+"\n"+d[4]+"\nসূত্র: "+d[5]+" (My Ramadan)"));
+    arow.addView(sh);cd.addView(arow);
+    TextView ar=tv(d[2],22,GOLD,false);ar.setGravity(Gravity.RIGHT);if(ARAB!=null)ar.setTypeface(ARAB);cd.addView(ar);
     cd.addView(tv(L("উচ্চারণ: ","Pronunciation: ")+d[3],15,ACC,false));
     cd.addView(tv(L("অর্থ: ","Meaning: ")+d[4],15,TX,false));
     cd.addView(tv(L("সূত্র: ","Source: ")+d[5],12,MUT,false));
@@ -1440,14 +1474,14 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
   lp.setMargins(dp(5),dp(5),dp(5),dp(5));c.setLayoutParams(lp);
   c.addView(iconCircle(icon,dark?0xFF1B4332:0xFFF1E8CF,GOLD,44));
-  TextView v=heading(value,24,TX);v.setPadding(0,dp(9),0,0);c.addView(v);
+  TextView v=heading(value,19,TX);v.setPadding(0,dp(9),0,0);c.addView(v);
   c.addView(tv(label,14,TX,true));c.addView(tv(sub,11.5f,MUT,false));return c;}
  LinearLayout settingRow(String icon,String title,String sub,View right,View.OnClickListener cl){
   LinearLayout r=row();r.setPadding(dp(4),dp(12),dp(4),dp(12));
   r.addView(iconCircle(icon,dark?0xFF1B4332:0xFFF1E8CF,GOLD,46));
   LinearLayout t=col();t.setPadding(dp(12),0,dp(8),0);
-  t.addView(tv(title,16,TX,true));
-  if(sub!=null&&!sub.isEmpty())t.addView(tv(sub,12,MUT,false));
+  t.addView(tv(title,15.5f,TX,true));
+  if(sub!=null&&!sub.isEmpty())t.addView(tv(sub,12.5f,MUT,false));
   r.addView(t,new LinearLayout.LayoutParams(0,-2,1));
   if(right!=null)r.addView(right);else if(cl!=null)r.addView(tv("›",22,MUT,false));
   if(cl!=null)r.setOnClickListener(cl);
@@ -1485,16 +1519,17 @@ public class MainActivity extends Activity implements SensorEventListener{
   String photo=P.getString("profile_photo","");
   if(!photo.isEmpty()){try{im.setImageURI(Uri.parse(photo));}catch(Exception e){im.setImageResource(R.mipmap.ic_launcher);}}
   else im.setImageResource(R.mipmap.ic_launcher);
-  im.setLayoutParams(new LinearLayout.LayoutParams(dp(82),dp(82)));
+  im.setLayoutParams(new LinearLayout.LayoutParams(dp(68),dp(68)));
   im.setScaleType(ImageView.ScaleType.CENTER_CROP);
-  im.setBackground(round(0xFF123B2C,41,GOLD));im.setClipToOutline(true);
+  im.setBackground(round(0xFF123B2C,34,GOLD));im.setClipToOutline(true);
   top.addView(im);
   LinearLayout lt=col();lt.setPadding(dp(15),0,0,0);
-  lt.addView(tv("MY RAMADAN MEMBER",10.5f,0xFFE8CF8A,true));
-  lt.addView(heading(name.isEmpty()?"আপনার নাম":name,25,0xFFF3EBD8));
+  lt.addView(tv("MY RAMADAN MEMBER",12,0xFFE8CF8A,true));
+  TextView pname=heading(name.isEmpty()?"আপনার নাম":name,20,0xFFF3EBD8);
+  pname.setMaxLines(1);pname.setEllipsize(TextUtils.TruncateAt.END);lt.addView(pname);
   lt.addView(tv(locName()+" • "+Prayer.banglaDate(Calendar.getInstance()),12.5f,0xFFD8E4D2,false));
   top.addView(lt,new LinearLayout.LayoutParams(0,-2,1));
-  top.addView(new CrescentView(),new LinearLayout.LayoutParams(dp(44),dp(44)));
+  top.addView(new CrescentView(),new LinearLayout.LayoutParams(dp(36),dp(36)));
   mc.addView(top);
   addGap(mc,16);
   LinearLayout prog=row();
@@ -1521,7 +1556,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   g2.addView(statTile("star",last>0?Prayer.bn(last):"—","শেষ সূরা",last>0?Data.SURAH_BN[last-1]:"এখনো শুরু হয়নি"));
   page.addView(g2);
   // journey actions
-  LinearLayout qc=premiumCard(CARD,LINE);qc.addView(heading("আমার ইবাদত",19,TX));
+  LinearLayout qc=premiumCard(CARD,LINE);qc.addView(heading("আমার ইবাদত",18,TX));
   qc.addView(tv("এক tap-এ প্রতিদিনের কাজে যান",12.5f,MUT,false));
   LinearLayout g=row();g.setPadding(0,dp(8),0,0);
   g.addView(quick("beads","আমল","ibadah"),new LinearLayout.LayoutParams(0,-2,1));
@@ -1544,7 +1579,7 @@ public class MainActivity extends Activity implements SensorEventListener{
  void editProfile(){
   pendingPhoto=null;
   LinearLayout l=col();l.setPadding(dp(20),dp(10),dp(20),0);
-  EditText name=new EditText(this);name.setHint(L("আপনার নাম","Your name"));name.setTypeface(SANS);
+  EditText name=new EditText(this);name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,15);name.setHint(L("আপনার নাম","Your name"));name.setTypeface(SANS);
   name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
   name.setText(P.getString("profile_name",""));l.addView(name);
   Button photo=btn(L("Gallery থেকে ছবি","Photo from Gallery"),false);
@@ -1718,11 +1753,11 @@ public class MainActivity extends Activity implements SensorEventListener{
  void pageHistory(){
   hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
   LinearLayout c=premiumCard(CARD,LINE);
-  String[] items={L("Countdown, তারিখ ও location-এর সব bug fix","Countdown, date & location fixes"),
-   L("কুরআন audio, দোয়া, তাসবিহ ও ৯৯ নাম উন্নত","Better Quran audio, dua, tasbih & 99 Names"),
-   L("English ভাষা, Mid theme ও permission অবস্থা","English, Mid theme & permission status"),
-   L("Backup, update ও navigation নিরাপদ ও সহজ","Safer backup, update & navigation"),
-   L("সব page-এ premium design ও বড় touch target","Premium design & larger touch targets everywhere")};
+  String[] items={L("Header ঠিক: My Ramadan এক লাইনে, ছোট version","Header fixed: My Ramadan in one line"),
+   L("সব লেখার size ঠিক করা হয়েছে — অস্বাভাবিক বড়/ছোট নয়","All text sizes normalised"),
+   L("দোয়ার audio এখন online আসল মানুষের তিলাওয়াত — AI/TTS সম্পূর্ণ বাদ","Dua audio is now online human recitation — AI/TTS removed"),
+   L("Profile ও সব page-এর design পরিষ্কার ও premium","Cleaner premium Profile and pages"),
+   L("Countdown, তারিখ, location, backup ও update-এর bug fix","Countdown, date, location, backup & update fixes")};
   for(int i=0;i<items.length;i++){LinearLayout r=row();r.setPadding(dp(2),dp(8),dp(2),dp(8));
    r.addView(new Icon("check",ACC));
    r.addView(tv("  "+num(i+1)+". "+items[i],15,TX,false),new LinearLayout.LayoutParams(0,-2,1));c.addView(r);}
@@ -1733,13 +1768,13 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout heroC=premiumCard(dark?0xFF0B3527:0xFFE9EFE0,GOLD);
   LinearLayout hr=row();hr.addView(iconCircle("shield",GOLD,0xFF1C2A1A,56));
   LinearLayout ht=col();ht.setPadding(dp(14),0,0,0);
-  ht.addView(heading("কোনো account লাগে না",20,TX));
+  ht.addView(heading("কোনো account লাগে না",18,TX));
   ht.addView(tv("নাম, ছবি, রোজা, নামাজ ও আমলের হিসাব শুধু এই ফোনেই থাকে ইনশাআল্লাহ।",13.5f,MUT,false));
   hr.addView(ht,new LinearLayout.LayoutParams(0,-2,1));heroC.addView(hr);page.addView(heroC);
   String[][] items={
    {"person","Profile তথ্য","নাম ও Gallery ছবি শুধু আপনার ফোনে save হয়; কোথাও পাঠানো হয় না।"},
    {"pin","Location","GPS বা বেছে নেওয়া জেলা শুধু সেহরি, ইফতার ও নামাজের সময় হিসাবের জন্য।"},
-   {"book","কুরআন audio","তিলাওয়াত শুনলে online audio load হয়; না শুনলে internet লাগে না।"},
+   {"book","কুরআন ও দোয়ার audio","তিলাওয়াত শুনলে online আসল মানুষের কণ্ঠ load হয় (AI নয়); না শুনলে internet লাগে না।"},
    {"bell","Notification","আযান ও reminder আপনার ফোনেই তৈরি হয়।"},
    {"download","Backup","Export করলে file আপনার বেছে নেওয়া জায়গায় যায়; Import-এ সেই file থেকেই ফেরে।"},
    {"star","Update","নতুন version আছে কিনা GitHub-এ check হয়; Update Now চাপলেই download হয়।"}};
@@ -1836,7 +1871,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout hc=card();
   Button gps=btn("◎ GPS দিয়ে আমার location",true);
   gps.setOnClickListener(v->useGps());hc.addView(gps);page.addView(hc);
-  EditText search=new EditText(this);search.setTypeface(SANS);search.setHint("জেলা খুঁজুন…");
+  EditText search=new EditText(this);search.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,15);search.setTypeface(SANS);search.setHint("জেলা খুঁজুন…");
   search.setTextColor(TX);search.setHintTextColor(MUT);search.setBackground(round(CARD,14,LINE));
   search.setPadding(dp(16),dp(12),dp(16),dp(12));
   LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,-2);slp.setMargins(dp(14),dp(6),dp(14),dp(6));
@@ -1901,7 +1936,7 @@ public class MainActivity extends Activity implements SensorEventListener{
  void pageSearch(){
   hero(L("খুঁজুন","Search"),L("সূরা, দোয়া ও feature খুঁজুন","Find surahs, duas & features"));
   LinearLayout hc=card();
-  EditText q=new EditText(this);q.setTypeface(SANS);q.setHint(L("সূরা, দোয়া, feature…","Surah, dua, feature…"));q.setTypeface(SANS);
+  EditText q=new EditText(this);q.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,15);q.setTypeface(SANS);q.setHint(L("সূরা, দোয়া, feature…","Surah, dua, feature…"));q.setTypeface(SANS);
   q.setTextColor(TX);q.setHintTextColor(MUT);q.setBackground(round(CARD2,12,LINE));
   q.setPadding(dp(14),dp(12),dp(14),dp(12));if(!searchQuery.isEmpty())q.setText(searchQuery);
   hc.addView(q);page.addView(hc);
@@ -1939,7 +1974,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    "Location অনুযায়ী সব সময় (৬৪ জেলা + GPS)","বাংলা, হিজরি ও ইংরেজি তারিখ",
    "৩০ দিনের রমজান ক্যালেন্ডার","আমল checklist ও নামাজ/রোজা tracker","কাজা রোজার হিসাব",
    "পুরো সূরা একসাথে: আরবি + বাংলা উচ্চারণ + অর্থ ও তরজমা","Online পুরো সূরার তিলাওয়াত",
-   "খতম plan ও Continue","বিভিন্ন category-র দোয়া: আরবি + উচ্চারণ + অর্থ + সূত্র, শোনা যাবে",
+   "খতম plan ও Continue","বিভিন্ন category-র দোয়া: আরবি + উচ্চারণ + অর্থ + সূত্র, online আসল তিলাওয়াত (AI নয়)",
    "ডিজিটাল তাসবিহ","মহান আল্লাহ তায়ালার ৯৯ নাম অর্থসহ","কিবলা কম্পাস ও কাছের মসজিদ",
    "যাকাত ও ফিতরা হিসাব","আযান/sehri/iftar reminder","Dark / Light / System mode",
    "Backup Export/Import","Update popup ও app-এর ভিতরে download/install","Developer Info ও বাকি app","English / বাংলা ভাষা","Mid theme","Favourite সূরা, দোয়া ও ৯৯ নাম","আয়াত bookmark ও Continue","তিলাওয়াত download, speed, repeat ও reciter বাছাই","Auto backup folder","নতুন কী যোগ হলো (History)"};
@@ -2089,7 +2124,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout hr=row();
   hr.addView(iconCircle("moon",CARD2,GOLD,52));
   LinearLayout ht=col();ht.setPadding(dp(14),0,0,0);
-  ht.addView(heading("নতুন update এসেছে",21,TX));
+  ht.addView(heading("নতুন update এসেছে",19,TX));
   ht.addView(tv("My Ramadan Version "+version,13.5f,GOLD,true));
   hr.addView(ht,new LinearLayout.LayoutParams(0,-2,1));
   sheet.addView(hr);

@@ -43,7 +43,51 @@ public class Data {
 "ঈদ|ঈদের শুভেচ্ছার জবাব|تَقَبَّلَ اللَّهُ مِنَّا وَمِنْكُمْ|তাকাব্বালাল্লাহু মিন্না ওয়া মিনকুম|মহান আল্লাহ তায়ালা আমাদের ও আপনাদের (ইবাদত) কবুল করুন।|সাহাবিদের আমল",
 "জানাজা|মৃতের জন্য দোয়া|اللَّهُمَّ اغْفِرْ لَهُ وَارْحَمْهُ وَعَافِهِ وَاعْفُ عَنْهُ|আল্লাহুম্মাগফির লাহু ওয়ারহামহু ওয়া আফিহি ওয়া'ফু আনহু|হে মহান আল্লাহ তায়ালা! তাঁকে ক্ষমা করুন, দয়া করুন, নিরাপত্তা দিন ও মার্জনা করুন।|মুসলিম ৯৬৩",
  };
-  // bn|arabic|meaning (55 আল-ওয়ালিয়্য Al-Waliyy, 77 আল-ওয়ালী Al-Waali)
+  // Online human recitation per dua (Hisnul Muslim hisnmuslim.com /
+ // Mishary Rashid Alafasy Quran via islamic.network). "" = no verified
+ // human recording found yet — never AI/TTS. Comma = play in sequence.
+ public static final String[] DUA_AUDIO={
+  "",
+  "",
+  "https://www.hisnmuslim.com/audio/ar/176.mp3",
+  "",
+  "",
+  "https://www.hisnmuslim.com/audio/ar/78.mp3",
+  "https://www.hisnmuslim.com/audio/ar/78.mp3",
+  "https://cdn.islamic.network/quran/audio/128/ar.alafasy/262.mp3",
+  "https://www.hisnmuslim.com/audio/ar/79.mp3",
+  "https://www.hisnmuslim.com/audio/ar/105.mp3",
+  "https://www.hisnmuslim.com/audio/ar/1.mp3",
+  "https://www.hisnmuslim.com/audio/ar/178.mp3",
+  "https://www.hisnmuslim.com/audio/ar/180.mp3",
+  "https://www.hisnmuslim.com/audio/ar/20.mp3",
+  "https://www.hisnmuslim.com/audio/ar/21.mp3",
+  "https://www.hisnmuslim.com/audio/ar/25.mp3",
+  "https://www.hisnmuslim.com/audio/ar/16.mp3",
+  "https://www.hisnmuslim.com/audio/ar/18.mp3",
+  "https://www.hisnmuslim.com/audio/ar/207.mp3",
+  "https://www.hisnmuslim.com/audio/ar/217.mp3",
+  "https://www.hisnmuslim.com/audio/ar/147.mp3",
+  "",
+  "https://www.hisnmuslim.com/audio/ar/250.mp3",
+  "https://www.hisnmuslim.com/audio/ar/235.mp3",
+  "https://cdn.islamic.network/quran/audio/128/ar.alafasy/2053.mp3",
+  "https://www.hisnmuslim.com/audio/ar/137.mp3",
+  "https://www.hisnmuslim.com/audio/ar/154.mp3",
+  "https://www.hisnmuslim.com/audio/ar/172.mp3",
+  "https://www.hisnmuslim.com/audio/ar/66.mp3",
+  "https://www.hisnmuslim.com/audio/ar/69.mp3",
+  "https://www.hisnmuslim.com/audio/ar/53.mp3",
+  "https://cdn.islamic.network/quran/audio/128/ar.alafasy/2462.mp3",
+  "https://cdn.islamic.network/quran/audio/128/ar.alafasy/2373.mp3,https://cdn.islamic.network/quran/audio/128/ar.alafasy/2374.mp3",
+  "https://www.hisnmuslim.com/audio/ar/10.mp3",
+  "https://www.hisnmuslim.com/audio/ar/11.mp3",
+  "https://www.hisnmuslim.com/audio/ar/5.mp3",
+  "",
+  "",
+  "",
+  "https://www.hisnmuslim.com/audio/ar/156.mp3"};
+ // bn|arabic|meaning (55 আল-ওয়ালিয়্য Al-Waliyy, 77 আল-ওয়ালী Al-Waali)
  public static final String[] NAMES99={
 "আর-রাহমান|الرَّحْمَٰنُ|পরম দয়ালু","আর-রাহীম|الرَّحِيمُ|অতি দয়ালু","আল-মালিক|الْمَلِكُ|সর্বাধিপতি","আল-কুদ্দুস|الْقُدُّوسُ|অতি পবিত্র","আস-সালাম|السَّلَامُ|শান্তিদাতা","আল-মু'মিন|الْمُؤْمِنُ|নিরাপত্তাদাতা","আল-মুহাইমিন|الْمُهَيْمِنُ|রক্ষণাবেক্ষণকারী","আল-আযীয|الْعَزِيزُ|মহাপরাক্রমশালী","আল-জাব্বার|الْجَبَّارُ|প্রতাপশালী","আল-মুতাকাব্বির|الْمُتَكَبِّرُ|অহংকারের অধিকারী",
 "আল-খালিক|الْخَالِقُ|সৃষ্টিকর্তা","আল-বারী|الْبَارِئُ|উদ্ভাবক","আল-মুসাওয়ির|الْمُصَوِّرُ|আকৃতিদাতা","আল-গাফফার|الْغَفَّارُ|মহাক্ষমাশীল","আল-কাহহার|الْقَهَّارُ|মহাপরাক্রমী","আল-ওয়াহহাব|الْوَهَّابُ|মহাদাতা","আর-রাজ্জাক|الرَّزَّاقُ|রিজিকদাতা","আল-ফাত্তাহ|الْفَتَّاحُ|বিজয়দাতা","আল-আলীম|الْعَلِيمُ|সর্বজ্ঞ","আল-কাবিদ|الْقَابِضُ|সংকোচনকারী",
