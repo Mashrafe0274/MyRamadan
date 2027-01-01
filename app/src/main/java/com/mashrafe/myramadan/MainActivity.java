@@ -50,6 +50,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)
    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},5);
   root=new FrameLayout(this);root.setBackgroundColor(BG);setContentView(root);
+  if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+   android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::onBackPressed);
   tts=new TextToSpeech(this,s->{ttsReady=s==TextToSpeech.SUCCESS;
    if(ttsReady){int r=tts.setLanguage(new Locale("ar")); if(r==TextToSpeech.LANG_MISSING_DATA||r==TextToSpeech.LANG_NOT_SUPPORTED)ttsReady=false;}});
   sm=(SensorManager)getSystemService(SENSOR_SERVICE);
@@ -60,7 +62,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   if(s!=null)sm.registerListener(this,s,SensorManager.SENSOR_DELAY_UI);
   startTicker();
  }
- @Override protected void onPause(){super.onPause();sm.unregisterListener(this);stopTicker();}
+ @Override protected void onPause(){super.onPause();sm.unregisterListener(this);stopTicker();
+  if(player!=null&&audioPrepared&&player.isPlaying()){player.pause();setAudioUi("▶  Play","Pause করা আছে");}}
  @Override protected void onDestroy(){stopAudio();if(tts!=null)tts.shutdown();super.onDestroy();}
  public void onSensorChanged(SensorEvent e){azimuth=e.values[0];if(compassView!=null)compassView.invalidate();
   if(compassTxt!=null)compassTxt.setText(compassText());}
@@ -71,6 +74,8 @@ public class MainActivity extends Activity implements SensorEventListener{
  void startTicker(){stopTicker();ticker=new Runnable(){public void run(){
    if(screen.equals("home")&&countdownTxt!=null&&countdownTargetH>=0){
     Calendar now=Calendar.getInstance();
+    double curH=now.get(Calendar.HOUR_OF_DAY)+now.get(Calendar.MINUTE)/60.0+now.get(Calendar.SECOND)/3600.0;
+    if(curH>=countdownTargetH&&countdownTargetH<24){show("home",false,true);return;}
     countdownTxt.setText(remainHMS(countdownTargetH,now));
     if(countdownArc!=null){double cur=now.get(Calendar.HOUR_OF_DAY)+now.get(Calendar.MINUTE)/60.0+now.get(Calendar.SECOND)/3600.0;
      double span=countdownTargetH-countdownStartH;
@@ -230,7 +235,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   im.setLayoutParams(new LinearLayout.LayoutParams(dp(132),dp(132)));l.addView(im);
   addGap(l,20);
   TextView t=heading("My Ramadan",38,0xFFF3EBD8);t.setGravity(Gravity.CENTER);l.addView(t);
-  TextView en=tv("v3.0",13,0xFFC9A44C,true);en.setGravity(Gravity.CENTER);
+  TextView en=tv("v3.1",13,0xFFC9A44C,true);en.setGravity(Gravity.CENTER);
   en.setLetterSpacing(0.18f);l.addView(en);
   addGap(l,14);
   View div=new View(this);div.setBackgroundColor(GOLD);
@@ -270,7 +275,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    H.postDelayed(open,140);});
  }
  void show(String scr,boolean push){show(scr,push,false);}
- void show(String scr,boolean push,boolean silent){
+ void show(String scr,boolean push,boolean silent){int keepScroll=silent&&scroll!=null?scroll.getScrollY():0;
   if(!scr.equals("surah"))stopAudio();
   if(push&&!scr.equals(screen))stack.push(screen);
   screen=scr;compassView=null;compassTxt=null;countdownTxt=null;countdownArc=null;
@@ -307,7 +312,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    case "search":pageSearch();break;
    default:pageHome();
   }
-  scroll.post(()->scroll.scrollTo(0,0));
+  scroll.post(()->scroll.scrollTo(0,keepScroll));
  }
  LinearLayout header(String scr){
   LinearLayout h=row();h.setPadding(dp(18),dp(14),dp(16),dp(8));
@@ -325,7 +330,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   h.addView(logoF);
   LinearLayout tt=col();tt.setPadding(dp(12),0,0,0);
   tt.addView(heading("My Ramadan",21,TX));
-  TextView en=tv("v3.0",11,MUT,false);tt.addView(en);
+  TextView en=tv("v3.1",11,MUT,false);tt.addView(en);
   h.addView(tt,new LinearLayout.LayoutParams(0,-2,1));
   LinearLayout gear=iconCircle("gear",CARD,ACC,44);
   gear.setOnClickListener(v->show("settings",true));h.addView(gear);addGapH(h,8);
@@ -525,7 +530,8 @@ public class MainActivity extends Activity implements SensorEventListener{
    TextView nm=tv("   "+PRAY_BN[i==0?0:i+1]+"  "+PRAY_EN[i==0?0:i+1],16.5f,
      isNext?0xFFFFFFFF:TX,isNext);
    r.addView(nm,new LinearLayout.LayoutParams(0,-2,1));
-   if(isNext){TextView nowChip=chip(tomorrow?"আগামীকাল":"● পরের ওয়াক্ত",false);
+   if(isNext){r.addView(tv(Prayer.fmt(pv[i])+"  ",15.5f,0xFFFFFFFF,true));
+    TextView nowChip=chip(tomorrow?"আগামীকাল":"● পরের ওয়াক্ত",false);
     nowChip.setBackground(round(0xFFF3EBD8,18,0));nowChip.setTextColor(0xFF1E4636);
     r.addView(nowChip);}
    else{r.addView(tv(Prayer.fmt(pv[i]),15.5f,TX,true));
@@ -586,7 +592,10 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout ac=card();ac.addView(heading("আজকের আমল",19,TX));
   String[] amal={"রোজা","৫ ওয়াক্ত নামাজ","তারাবি","কুরআন তিলাওয়াত","যিকির","দান-সদকা"};
   int done=0;String today=new SimpleDateFormat("yyyyMMdd",Locale.US).format(now.getTime());
-  for(String a:amal)if(P.getBoolean("amal_"+today+"_"+a,false))done++;
+  for(String a:amal){boolean ok=P.getBoolean("amal_"+today+"_"+a,false);
+   if(a.equals("৫ ওয়াক্ত নামাজ")){ok=true;for(String pr:new String[]{"ফজর","যোহর","আসর","মাগরিব","এশা"})
+    if(!P.getBoolean("amal_"+today+"_"+pr,false))ok=false;}
+   if(ok)done++;}
   ac.addView(tv(Prayer.bn(done)+"/"+Prayer.bn(amal.length)+" সম্পন্ন",14,GOLD,true));
   ProgressBar pb=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
   pb.setMax(amal.length);pb.setProgress(done);ac.addView(pb);
@@ -798,7 +807,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   Button calc=btn("হিসাব করুন",true);
   calc.setOnClickListener(v->{double total=num(cash)+num(gold)+num(silver)+num(goods)-num(debt);
    if(total<0)total=0;double z=total*0.025;
-   res.setText("মোট যাকাতযোগ্য: ৳"+Prayer.bn(String.format(Locale.US,"%,.0f",total))
+   res.setText((total<=0?"সম্পদ নেই। ":"নিসাব পূর্ণ হলে ")+"মোট যাকাতযোগ্য: ৳"+Prayer.bn(String.format(Locale.US,"%,.0f",total))
     +"\nযাকাত (২.৫%): ৳"+Prayer.bn(String.format(Locale.US,"%,.0f",z)));});
   c.addView(calc);
   c.addView(tv("ফিতরা: জনপ্রতি নির্ধারিত পরিমাণ × পরিবারের সদস্য। স্থানীয় আলেম/ইসলামিক ফাউন্ডেশনের ঘোষিত হার অনুযায়ী দিন।",13,MUT,false));
@@ -806,7 +815,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   c.addView(per);c.addView(members);
   TextView fres=tv("",17,GOLD,true);c.addView(fres);
   Button fc=btn("ফিতরা হিসাব",false);
-  fc.setOnClickListener(v->fres.setText("মোট ফিতরা: ৳"+Prayer.bn(String.format(Locale.US,"%,.0f",num(per)*num(members)))));
+  fc.setOnClickListener(v->fres.setText("মোট ফিতরা: ৳"+Prayer.bn(String.format(Locale.US,"%,.0f",num(per)*Math.round(num(members))))));
   c.addView(fc);page.addView(c);
  }
  EditText moneyInput(String hint){EditText e=new EditText(this);e.setHint(hint);
@@ -928,11 +937,11 @@ public class MainActivity extends Activity implements SensorEventListener{
    audioSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
     public void onProgressChanged(SeekBar sb,int pr,boolean user){
      if(user&&player!=null&&audioPrepared&&player.getDuration()>0)
-      audioTime.setText(fmtMs(player.getDuration()*pr/1000)+" / "+fmtMs(player.getDuration()));}
+      audioTime.setText(fmtMs((int)((long)player.getDuration()*pr/1000))+" / "+fmtMs(player.getDuration()));}
     public void onStartTrackingTouch(SeekBar sb){audioSeeking=true;}
     public void onStopTrackingTouch(SeekBar sb){audioSeeking=false;
      if(player!=null&&audioPrepared&&player.getDuration()>0)
-      player.seekTo(player.getDuration()*sb.getProgress()/1000);}});
+      player.seekTo((int)((long)player.getDuration()*sb.getProgress()/1000));}});
    pc.addView(audioSeek);
    audioTime=tv("০:০০ / ০:০০",13,MUT,true);audioTime.setGravity(Gravity.CENTER);pc.addView(audioTime);
    LinearLayout controls=row();controls.setGravity(Gravity.CENTER);controls.setPadding(0,dp(10),0,0);
@@ -960,7 +969,9 @@ public class MainActivity extends Activity implements SensorEventListener{
    // whole texts
    StringBuilder arAll=new StringBuilder(),prAll=new StringBuilder(),meAll=new StringBuilder();
    for(String[] v:s.verses){int ay=Integer.parseInt(v[0]);
-    arAll.append(v[1].trim()).append(" \uFD3F").append(arabicNum(ay)).append("\uFD3E ");
+    String arVerse=v[1].trim();
+    if(ay==1&&s.n!=1&&s.n!=9)arVerse=arVerse.replaceFirst("^بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\\s*","");
+    arAll.append(arVerse).append(" \uFD3F").append(arabicNum(ay)).append("\uFD3E ");
     prAll.append("(").append(Prayer.bn(ay)).append(") ").append(v[2].trim()).append(" ");
     meAll.append("(").append(Prayer.bn(ay)).append(") ").append(v[3].trim()).append(" ");}
    if(s.n!=1&&s.n!=9){
@@ -997,8 +1008,9 @@ public class MainActivity extends Activity implements SensorEventListener{
  void seekAudio(int delta){if(player!=null&&audioPrepared){
   int d=player.getDuration();player.seekTo(Math.max(0,Math.min(d,player.getCurrentPosition()+delta)));}}
  void toggleSurahAudio(Surah s){
+  if(player!=null&&!audioPrepared){toast("Audio load হচ্ছে…");return;}
   if(player!=null&&audioPrepared){
-   if(player.isPlaying()){player.pause();setAudioUi("❚❚  Play","Pause করা আছে");}
+   if(player.isPlaying()){player.pause();setAudioUi("▶  Play","Pause করা আছে");}
    else{player.start();setAudioUi("❚❚  Pause","তিলাওয়াত চলছে…");}
    return;}
   playUrl("https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/"+s.n+".mp3","সূরা "+Data.SURAH_BN[s.n-1]);
@@ -1011,7 +1023,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   audioTicker=new Runnable(){public void run(){
    if(player!=null&&audioPrepared&&audioSeek!=null&&!audioSeeking){
     int d=player.getDuration(),pos=player.getCurrentPosition();
-    if(d>0){audioSeek.setProgress(pos*1000/d);
+    if(d>0){audioSeek.setProgress((int)((long)pos*1000/d));
      if(audioTime!=null)audioTime.setText(fmtMs(pos)+" / "+fmtMs(d));}}
    if(screen.equals("surah"))H.postDelayed(this,500);}};
   H.post(audioTicker);}
@@ -1316,7 +1328,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   c2.addView(settingRow("back","Backup Import","আগের backup ফিরিয়ে আনুন",null,v->{
    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");startActivityForResult(i,44);}));
   addDivider(c2);
-  c2.addView(settingRow("star","Update Check","My Ramadan v3.0",null,v->checkUpdate(true)));
+  c2.addView(settingRow("star","Update Check","My Ramadan v3.1",null,v->checkUpdate(true)));
   page.addView(c2);
   // more
   LinearLayout menu=premiumCard(CARD,LINE);
@@ -1384,7 +1396,13 @@ public class MainActivity extends Activity implements SensorEventListener{
      else if(t.equals("f")){try{ed.putFloat(k,Float.parseFloat(val));}catch(Exception e){}}
      else ed.putString(k,val);}
     else ed.putString(k,o.optString(k));}
-   ed.apply();applyTheme();show("settings",false);toast("Backup restore হয়েছে ✓");
+   try{double la=Double.parseDouble(o.optString("lat","23.8103"));
+    if(la<-90||la>90)ed.putString("lat","23.8103");}catch(Exception e){ed.putString("lat","23.8103");}
+   try{double ln=Double.parseDouble(o.optString("lng","90.4125"));
+    if(ln<-180||ln>180)ed.putString("lng","90.4125");}catch(Exception e){ed.putString("lng","90.4125");}
+   ed.apply();
+   int ls=P.getInt("quran_last_surah",0);if(ls<0||ls>114)P.edit().putInt("quran_last_surah",0).apply();
+   applyTheme();show("settings",false);toast("Backup restore হয়েছে ✓");
   }catch(Exception e){toast("Backup পড়া যায়নি");}}
  // ---------- LOCATION ----------
  void pageLocation(){
@@ -1480,7 +1498,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout lt=col();lt.setPadding(dp(14),0,0,0);
   lt.addView(tv("DESIGNED & DEVELOPED BY",11,GOLD,true));
   lt.addView(tv("Md. Mashrafe Fardoush",19,TX,true));
-  lt.addView(tv("My Ramadan v3.0 • ©2027",13,MUT,false));
+  lt.addView(tv("My Ramadan v3.1 • ©2027",13,MUT,false));
   r.addView(lt,new LinearLayout.LayoutParams(0,-2,1));c.addView(r);
   page.addView(c);
   hero(L("Developer Info","Developer Info"),"আমার বাকি appসমূহ");
@@ -1517,6 +1535,10 @@ public class MainActivity extends Activity implements SensorEventListener{
    double lng=Double.parseDouble(P.getString("lng","90.4125"));
    double tz=TimeZone.getDefault().getOffset(System.currentTimeMillis())/3600000.0;
    AlarmManager am=(AlarmManager)ctx.getSystemService(Context.ALARM_SERVICE);
+   for(int code0=100;code0<180;code0++){Intent ci=new Intent(ctx,AlarmReceiver.class);
+    PendingIntent cpi=PendingIntent.getBroadcast(ctx,code0,ci,
+     PendingIntent.FLAG_NO_CREATE|PendingIntent.FLAG_IMMUTABLE);
+    if(cpi!=null){am.cancel(cpi);cpi.cancel();}}
    Calendar now=Calendar.getInstance();
    List<Object[]> alarms=new ArrayList<>();
    for(int d=0;d<2;d++){Calendar c=(Calendar)now.clone();c.add(Calendar.DAY_OF_MONTH,d);
@@ -1531,8 +1553,8 @@ public class MainActivity extends Activity implements SensorEventListener{
      if(on)alarms.add(new Object[]{c,pv[i],pn[i]+" নামাজের সময় 🕌","আযান হয়েছে — নামাজ আদায় করুন ইনশাআল্লাহ"});}}
    int code=100;
    for(Object[] a:alarms){Calendar c=(Calendar)((Calendar)a[0]).clone();
-    double h=(Double)a[1];int hh=(int)h,mm=(int)Math.round((h-hh)*60);
-    c.set(Calendar.HOUR_OF_DAY,hh%24);c.set(Calendar.MINUTE,mm%60);c.set(Calendar.SECOND,0);
+    double h=(Double)a[1];int totalMin=(int)Math.round(h*60);int hh=totalMin/60,mm=totalMin%60;
+    c.set(Calendar.HOUR_OF_DAY,hh%24);c.set(Calendar.MINUTE,mm);if(hh>=24)c.add(Calendar.DAY_OF_MONTH,1);c.set(Calendar.SECOND,0);
     if(c.getTimeInMillis()<=System.currentTimeMillis())continue;
     Intent i=new Intent(ctx,AlarmReceiver.class);
     i.putExtra("title",(String)a[2]);i.putExtra("body",(String)a[3]);
