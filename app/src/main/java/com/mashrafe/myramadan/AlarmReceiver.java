@@ -1,19 +1,115 @@
 package com.mashrafe.myramadan;
 import android.app.*;import android.content.*;import android.os.Build;
+import java.util.Objects;
+
+/**
+ * Prayer/Sehri/Iftar alarm notifications, plus rescheduling after events
+ * that invalidate AlarmManager registrations or the local clock:
+ * boot, timezone change, manual time set, date change, app update.
+ * (The matching intent-filter actions are declared in AndroidManifest.xml;
+ * these are protected system broadcasts, so exported="false" still
+ * receives them. ACTION_DATE_CHANGED cannot be manifest-declared and is
+ * handled here only if delivered explicitly — TIME_SET/TIMEZONE_CHANGED
+ * cover the realistic clock changes.)
+ */
 public class AlarmReceiver extends BroadcastReceiver{
+ public static final String CHANNEL_ID="ramadan";
+ // MainActivity.scheduleAll may pass a stable per-alarm id under this extra;
+ // when absent a unique id is derived below.
+ public static final String EXTRA_NOTIF_ID="notif_id";
+
  public void onReceive(Context c,Intent i){
-  if(Intent.ACTION_BOOT_COMPLETED.equals(i.getAction())){ MainActivity.scheduleAll(c); return; }
-  String title=i.getStringExtra("title"); if(title==null)title="My Ramadan";
-  String body=i.getStringExtra("body"); if(body==null)body="";
+  String action=i==null?null:i.getAction();
+  if("com.mashrafe.myramadan.PAUSE_AUDIO".equals(action)){
+   try{if(MainActivity.instance!=null&&MainActivity.instance.player!=null
+     &&MainActivity.instance.audioPrepared&&MainActivity.instance.player.isPlaying()){
+     MainActivity.instance.player.pause();
+     MainActivity.instance.setAudioUi("▶  Play","Pause করা আছে");
+     MainActivity.instance.cancelAudioNotification();}}catch(Exception ignored){}
+   return;}
+  if(isRescheduleAction(action)){
+   try{ MainActivity.scheduleAll(c); }catch(Exception ignored){}
+   return;
+  }
+  String title=i==null?null:i.getStringExtra("title");
+  if(title==null||title.trim().isEmpty()) title="My Ramadan";
+  String body=i==null?null:i.getStringExtra("body");
+  if(body==null) body="";
+  try{
+   NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
+   if(nm!=null){
+    ensureChannel(c,nm);
+    int notifId=notificationId(i,title,body);
+    Intent open=new Intent(c,MainActivity.class);
+    open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    open.putExtra("title",title); open.putExtra("body",body); open.putExtra(EXTRA_NOTIF_ID,notifId);
+    // Unique request code per notification: taps never reuse another
+    // alarm's PendingIntent/extras.
+    PendingIntent pi=PendingIntent.getActivity(c,notifId,open,
+     PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+    Notification.Builder b=Build.VERSION.SDK_INT>=26
+     ?new Notification.Builder(c,CHANNEL_ID):new Notification.Builder(c);
+    b.setSmallIcon(R.mipmap.ic_launcher).setContentTitle(title).setContentText(body)
+     .setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true)
+     .setCategory(Notification.CATEGORY_ALARM)
+     .setVisibility(Notification.VISIBILITY_PUBLIC)
+     .setPriority(Notification.PRIORITY_HIGH)
+     .setWhen(System.currentTimeMillis()).setShowWhen(true)
+     .setDefaults(Notification.DEFAULT_ALL)
+     .setVibrate(new long[]{0,250,150,250});
+    nm.notify(notifId,b.build());
+   }
+  }catch(Exception ignored){
+   // A notification failure (e.g. permission revoked) must not stop the
+   // rolling reschedule below, or all future alarms would be lost.
+  }finally{
+   try{ MainActivity.scheduleAll(c); }catch(Exception ignored){}
+  }
+ }
+
+ static boolean isRescheduleAction(String action){
+  return Intent.ACTION_BOOT_COMPLETED.equals(action)
+   ||"android.intent.action.QUICKBOOT_POWERON".equals(action)
+   ||Intent.ACTION_TIMEZONE_CHANGED.equals(action)
+   ||Intent.ACTION_TIME_CHANGED.equals(action) // "android.intent.action.TIME_SET"
+   ||Intent.ACTION_DATE_CHANGED.equals(action)
+   ||Intent.ACTION_MY_PACKAGE_REPLACED.equals(action);
+ }
+
+ /**
+  * Unique notification id per alarm occurrence. The old
+  * currentTimeMillis()%100000 collided/replaced unrelated notifications.
+  * An explicit id extra wins; otherwise title+body+minute distinguishes
+  * different prayers in the same minute and the same prayer on later days,
+  * while a duplicate delivery of the same alarm replaces itself.
+  */
+ static int notificationId(Intent i,String title,String body){
+  if(i!=null){
+   int explicit=i.getIntExtra(EXTRA_NOTIF_ID,0);
+   if(explicit==0) explicit=i.getIntExtra("id",0);
+   if(explicit==0) explicit=i.getIntExtra("code",0);
+   if(explicit!=0) return explicit;
+  }
+  long minute=System.currentTimeMillis()/60000L;
+  return 1000+Math.floorMod(Objects.hash(title,body,minute),1000000);
+ }
+
+ /** Create/refresh the notification channel (id unchanged: existing user
+  *  channel settings are preserved; only name/description can update). */
+ public static void ensureChannel(Context c){
   NotificationManager nm=(NotificationManager)c.getSystemService(Context.NOTIFICATION_SERVICE);
-  if(Build.VERSION.SDK_INT>=26) nm.createNotificationChannel(new NotificationChannel("ramadan","রমজান ও নামাজ",NotificationManager.IMPORTANCE_HIGH));
-  Intent open=new Intent(c,MainActivity.class); open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP);
-  PendingIntent pi=PendingIntent.getActivity(c,7,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-  Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(c,"ramadan"):new Notification.Builder(c);
-  b.setSmallIcon(R.mipmap.ic_launcher).setContentTitle(title).setContentText(body)
-   .setStyle(new Notification.BigTextStyle().bigText(body)).setContentIntent(pi).setAutoCancel(true)
-   .setDefaults(Notification.DEFAULT_ALL);
-  nm.notify((int)(System.currentTimeMillis()%100000),b.build());
-  MainActivity.scheduleAll(c);
+  if(nm!=null) ensureChannel(c,nm);
+ }
+ static void ensureChannel(Context c,NotificationManager nm){
+  if(Build.VERSION.SDK_INT<26) return;
+  NotificationChannel ch=new NotificationChannel(
+   CHANNEL_ID,"রমজান ও নামাজ",NotificationManager.IMPORTANCE_HIGH);
+  ch.setDescription("সেহরি, ইফতার ও নামাজের সময়ের reminder");
+  ch.enableVibration(true);
+  ch.setVibrationPattern(new long[]{0,250,150,250});
+  ch.enableLights(true);
+  ch.setShowBadge(true);
+  ch.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
+  nm.createNotificationChannel(ch);
  }
 }

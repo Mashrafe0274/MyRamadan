@@ -1,16 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.mashrafe.myramadan" android:versionCode="5" android:versionName="3.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.mashrafe.myramadan" android:versionCode="6" android:versionName="4.0">
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
 <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
 <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
 <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+<!-- Exact prayer alarms: SCHEDULE_EXACT_ALARM covers Android 12 and is
+     user-grantable on 13+; USE_EXACT_ALARM (13+, auto-granted) covers this
+     app's core alarm function so Sehri/Iftar/Fajr are not silently inexact
+     on Android 14+ where SCHEDULE_EXACT_ALARM is denied by default.
+     MainActivity.scheduleAll already falls back to setAndAllowWhileIdle if
+     neither is granted. Note: Google Play restricts USE_EXACT_ALARM to
+     alarm-clock/calendar-type apps if this is ever published there. -->
 <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+<uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
 <uses-permission android:name="android.permission.VIBRATE"/>
-<application android:label="My Ramadan" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/AppTheme" android:allowBackup="false" android:usesCleartextTraffic="false" android:enableOnBackInvokedCallback="true">
-<activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:configChanges="orientation|screenSize|keyboardHidden|uiMode|fontScale|density">
+<!-- No FOREGROUND_SERVICE / WAKE_LOCK: alarms use RTC_WAKEUP and the
+     receiver only posts a notification + reschedules, so no foreground
+     service is needed. -->
+<application android:label="My Ramadan" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/AppTheme" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true" android:enableOnBackInvokedCallback="true">
+<!-- Portrait-only app (landscape is never used here). configChanges keeps
+     the manually-built UI and navigation stack alive across rotation
+     attempts, split-screen resize, keyboard, font-scale/density and
+     day/night changes instead of recreating into the splash screen. -->
+<activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|uiMode|fontScale|density|locale|layoutDirection">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
 <provider android:name=".ShareProvider" android:authorities="com.mashrafe.myramadan.fileprovider" android:exported="false" android:grantUriPermissions="true"/>
-<receiver android:name=".AlarmReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter></receiver>
+<!-- exported=false: only this app's PendingIntents and protected system
+     broadcasts (boot / timezone / time-set / app-replaced) can reach it. -->
+<receiver android:name=".AlarmReceiver" android:exported="false">
+<intent-filter>
+<action android:name="android.intent.action.BOOT_COMPLETED"/>
+<action android:name="android.intent.action.QUICKBOOT_POWERON"/>
+<action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+<action android:name="android.intent.action.TIME_SET"/>
+<action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+</intent-filter>
+</receiver>
 </application></manifest>
