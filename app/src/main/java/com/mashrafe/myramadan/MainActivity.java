@@ -527,7 +527,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout hc=card();hc.addView(tv("আল-কুরআন",20,TX,true));
   hc.addView(tv("১১৪ সূরা • আরবি + বাংলা উচ্চারণ + বাংলা অর্থ (মুহিউদ্দীন খান) • online তিলাওয়াত",13,MUT,false));
   int last=P.getInt("quran_last_surah",0);
-  if(last>0){Button cont=btn("Continue: সূরা "+Data.SURAH_BN[last-1]+" (আয়াত "+Prayer.bn(P.getInt("quran_last_ayah",1))+")",true);
+  if(last>0){Button cont=btn("Continue: সূরা "+Data.SURAH_BN[last-1],true);
    cont.setOnClickListener(v->{curSurah=last;show("surah",true);});hc.addView(cont);}
   // khatm plan
   int read=P.getInt("khatm_read",0);
@@ -569,6 +569,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   if(box.getChildCount()==0)box.addView(tv("  কিছু পাওয়া যায়নি",15,MUT,false));
  }
  int globalAyah(int surah,int ayah){int g=ayah;for(int i=0;i<surah-1;i++)g+=surahs.get(i).ayahs;return g;}
+ String arabicNum(int n){String d="٠١٢٣٤٥٦٧٨٩";StringBuilder b=new StringBuilder();
+  for(char c:String.valueOf(n).toCharArray())b.append(d.charAt(c-'0'));return b.toString();}
  void pageSurah(){
   LinearLayout hc=card();
   hc.addView(tv("সূরা "+Data.SURAH_BN[curSurah-1],22,TX,true));
@@ -590,29 +592,30 @@ public class MainActivity extends Activity implements SensorEventListener{
    fplus.setOnClickListener(v->{P.edit().putFloat("quran_font",Math.min(36f,fs+2)).apply();show("surah",false);});
    fr.addView(fminus,new LinearLayout.LayoutParams(0,-2,1));fr.addView(fplus,new LinearLayout.LayoutParams(0,-2,1));
    hc.addView(fr);
-   if(s.n!=1&&s.n!=9){LinearLayout bc=card();
-    TextView b=tv("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",26,GOLD,false);b.setGravity(Gravity.CENTER);bc.addView(b);
-    TextView bp=tv("বিসমিল্লাহির রাহমানির রাহীম — পরম করুণাময় অসীম দয়ালু মহান আল্লাহ তায়ালার নামে শুরু করছি",13,MUT,false);
-    bp.setGravity(Gravity.CENTER);bc.addView(bp);box.addView(bc);}
+   // পুরো সূরা একসাথে এক page/card-এ: আরবি, বাংলা উচ্চারণ, অর্থ ও তরজমা
+   P.edit().putInt("quran_last_surah",s.n).apply();
+   StringBuilder arAll=new StringBuilder(),prAll=new StringBuilder(),meAll=new StringBuilder();
+   if(s.n!=1&&s.n!=9){
+    arAll.append("بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ\n\n");
+    prAll.append("বিসমিল্লাহির রাহমানির রাহীম। ");
+    meAll.append("পরম করুণাময়, অসীম দয়ালু মহান আল্লাহ তায়ালার নামে শুরু করছি। ");}
    for(String[] v:s.verses){int ay=Integer.parseInt(v[0]);
-    LinearLayout cd=card();
-    LinearLayout r=row();
-    r.addView(tv("আয়াত "+Prayer.bn(ay),13,GOLD,true),new LinearLayout.LayoutParams(0,-2,1));
-    boolean fav=P.getBoolean("fav_"+s.n+"_"+ay,false);
-    LinearLayout star=iconBtn("star","",fav,vv->{P.edit().putBoolean("fav_"+s.n+"_"+ay,!fav).apply();show("surah",false);});
-    r.addView(star);
-    LinearLayout play=iconBtn("play","শুনুন",false,vv->playUrl(
-     "https://cdn.islamic.network/quran/audio/128/ar.alafasy/"+globalAyah(s.n,ay)+".mp3",
-     "সূরা "+Data.SURAH_BN[s.n-1]+" আয়াত "+Prayer.bn(ay)));
-    r.addView(play);
-    LinearLayout sh=iconBtn("share","",false,vv->shareText(v[1]+"\n"+v[2]+"\n"+v[3]+"\n— সূরা "+Data.SURAH_BN[s.n-1]+", আয়াত "+Prayer.bn(ay)+" (My Ramadan)"));
-    r.addView(sh);cd.addView(r);
-    TextView arT=tv(v[1],fs,TX,false);arT.setGravity(Gravity.RIGHT);cd.addView(arT);
-    cd.addView(tv("উচ্চারণ: "+v[2],15,ACC,false));
-    cd.addView(tv("অর্থ: "+v[3],15,TX,false));
-    cd.setOnClickListener(vv->{P.edit().putInt("quran_last_surah",s.n).putInt("quran_last_ayah",ay).apply();
-     toast("Bookmark: সূরা "+Data.SURAH_BN[s.n-1]+" আয়াত "+Prayer.bn(ay));});
-    box.addView(cd);}
+    arAll.append(v[1].trim()).append(" \uFD3F").append(arabicNum(ay)).append("\uFD3E ");
+    prAll.append("(").append(Prayer.bn(ay)).append(") ").append(v[2].trim()).append(" ");
+    meAll.append("(").append(Prayer.bn(ay)).append(") ").append(v[3].trim()).append(" ");}
+   LinearLayout whole=card();
+   whole.addView(tv("আরবি — পুরো সূরা",17,GOLD,true));
+   TextView arT=tv(arAll.toString().trim(),fs,TX,false);arT.setGravity(Gravity.RIGHT);
+   arT.setLineSpacing(dp(6),1.25f);whole.addView(arT);
+   whole.addView(tv("বাংলা উচ্চারণ — পুরো সূরা",17,GOLD,true));
+   TextView prT=tv(prAll.toString().trim(),16,ACC,false);prT.setLineSpacing(dp(4),1.2f);whole.addView(prT);
+   whole.addView(tv("বাংলা অর্থ ও তরজমা — পুরো সূরা",17,GOLD,true));
+   TextView meT=tv(meAll.toString().trim(),16,TX,false);meT.setLineSpacing(dp(4),1.2f);whole.addView(meT);
+   Button shareAll=btn("পুরো সূরা share করুন",false);
+   shareAll.setOnClickListener(vv->shareText("সূরা "+Data.SURAH_BN[s.n-1]+"\n\nআরবি:\n"+arAll
+    +"\n\nবাংলা উচ্চারণ:\n"+prAll+"\n\nবাংলা অর্থ ও তরজমা:\n"+meAll+"\n— My Ramadan"));
+   whole.addView(shareAll);
+   box.addView(whole);
    LinearLayout nav=row();nav.setPadding(dp(14),dp(8),dp(14),dp(8));
    if(s.n>1){Button prev=btn("← আগের সূরা",false);
     prev.setOnClickListener(v->{curSurah=s.n-1;show("surah",false);});
@@ -805,7 +808,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    i.setType("*/*");startActivityForResult(i,44);});
   Button upd=btn("Update Check",true);upd.setOnClickListener(v->checkUpdate(true));
   c2.addView(exp);c2.addView(imp);c2.addView(upd);
-  c2.addView(tv("Version 1.0 • My Ramadan",12,MUT,false));
+  c2.addView(tv("Version 1.1 • My Ramadan",12,MUT,false));
   page.addView(c2);
   menuCard(new String[][]{{"star","সব Feature","features"},{"person","Developer Info","developer"}});
   LinearLayout c3=card();
@@ -901,8 +904,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   String[] f={"সেহরি-ইফতার countdown (ইফতারের পর সেহরির বাকি সময়)","৫ ওয়াক্ত নামাজ + সূর্যোদয়/সূর্যাস্ত",
    "Location অনুযায়ী সব সময় (৬৪ জেলা + GPS)","বাংলা, হিজরি ও ইংরেজি তারিখ",
    "৩০ দিনের রমজান ক্যালেন্ডার","আমল checklist ও নামাজ/রোজা tracker","কাজা রোজার হিসাব",
-   "পুরো কুরআন: আরবি + বাংলা উচ্চারণ + অর্থ","Online সূরা ও আয়াত তিলাওয়াত",
-   "খতম plan, bookmark, favourite আয়াত","বিভিন্ন category-র দোয়া: আরবি + উচ্চারণ + অর্থ + সূত্র, শোনা যাবে",
+   "পুরো সূরা একসাথে: আরবি + বাংলা উচ্চারণ + অর্থ ও তরজমা","Online পুরো সূরার তিলাওয়াত",
+   "খতম plan ও Continue","বিভিন্ন category-র দোয়া: আরবি + উচ্চারণ + অর্থ + সূত্র, শোনা যাবে",
    "ডিজিটাল তাসবিহ","মহান আল্লাহ তায়ালার ৯৯ নাম অর্থসহ","কিবলা কম্পাস ও কাছের মসজিদ",
    "যাকাত ও ফিতরা হিসাব","আযান/sehri/iftar reminder","Dark / Light / System mode",
    "Backup Export/Import","Update popup ও app-এর ভিতরে download/install","Developer Info ও বাকি app"};
@@ -921,7 +924,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout lt=col();lt.setPadding(dp(14),0,0,0);
   lt.addView(tv("DESIGNED & DEVELOPED BY",11,GOLD,true));
   lt.addView(tv("Md. Mashrafe Fardoush",19,TX,true));
-  lt.addView(tv("My Ramadan v1.0 • ©2027",13,MUT,false));
+  lt.addView(tv("My Ramadan v1.1 • ©2027",13,MUT,false));
   r.addView(lt,new LinearLayout.LayoutParams(0,-2,1));c.addView(r);
   page.addView(c);
   LinearLayout hc=card();hc.addView(tv("আমার বাকি app",18,TX,true));page.addView(hc);
