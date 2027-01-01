@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="5.0";
+ static final String VERSION="5.1";
  String screen="home"; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -70,7 +70,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   sm=(SensorManager)getSystemService(SENSOR_SERVICE);
   if(b!=null){screen=b.getString("screen","home");curSurah=b.getInt("curSurah",1);
    String st=b.getString("stack","");if(!st.isEmpty())for(String x:st.split(","))stack.addLast(x);}
-  splash(); scheduleAll(this); loadQuran(()->{});
+  BackupManager.migrate(this);BackupManager.schedule(this);splash(); scheduleAll(this); loadQuran(()->{});
  }
  @Override protected void onResume(){super.onResume();
   Sensor s=sm.getDefaultSensor(Sensor.TYPE_ORIENTATION);
@@ -78,7 +78,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   applyTheme();scheduleAll(this);
   String dk=new SimpleDateFormat("yyyyMMdd",Locale.US).format(Calendar.getInstance().getTime());
   if(!splashActive&&root.getChildCount()>0&&!dk.equals(lastDayKey)&&!lastDayKey.isEmpty())show(screen,false,true);
-  lastDayKey=dk;startTicker();autoBackupIfSet();
+  lastDayKey=dk;startTicker();BackupManager.schedule(this);BackupManager.maybeCatchUp(this);
  }
  @Override public void onConfigurationChanged(android.content.res.Configuration cfg){super.onConfigurationChanged(cfg);
   applyTheme();if(!splashActive)show(screen,false,true);}
@@ -1614,10 +1614,23 @@ public class MainActivity extends Activity implements SensorEventListener{
    pendingPhoto=u.toString();toast(L("ছবি বেছে নেওয়া হয়েছে — Save চাপুন","Photo chosen — tap Save"));}
   else if(req==43){exportBackup(u);}
   else if(req==44){importBackup(u);}
-  else if(req==45){try{getContentResolver().takePersistableUriPermission(u,
+  else if(req==45){
+   try{getContentResolver().takePersistableUriPermission(u,
      Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}catch(Exception e){}
-   P.edit().putString("auto_backup_folder",u.toString()).putLong("auto_backup_last",0).apply();
-   autoBackupIfSet();show("settings",false,true);toast(L("Auto backup folder set হয়েছে ✓","Auto backup folder set ✓"));}
+   BackupManager.setFolder(this,u);
+   if(!BackupManager.hasPersistedPermission(this)){
+    P.edit().putBoolean("backup_permission_lost",true).apply();
+    show("settings",false,true);
+    toast(L("Folder permission রাখা যায়নি — আবার বেছে নিন","Folder permission could not be kept — pick again"));
+   }else{
+    show("settings",false,true);
+    toast(L("Backup folder set হয়েছে ✓ এখনই প্রথম backup হচ্ছে…","Backup folder set ✓ first backup running…"));
+    new Thread(()->{boolean ok=BackupManager.writeBackup(getApplicationContext());
+     BackupManager.schedule(getApplicationContext());
+     H.post(()->{if(screen.equals("settings"))show("settings",false,true);
+      toast(ok?L("প্রথম backup হয়েছে ✓","First backup done ✓")
+             :L("Backup হয়নি — folder permission check করুন","Backup failed — check folder permission"));});}).start();
+   }}
  }
  void menuCard(String[][] items){
   LinearLayout c=card();
@@ -1709,26 +1722,65 @@ public class MainActivity extends Activity implements SensorEventListener{
    pp.setOnClickListener(v->{P.edit().putInt("off_"+o[0],Math.min(30,P.getInt("off_"+o[0],0)+1)).apply();scheduleAll(this);show("settings",false,true);});
    r.addView(m);r.addView(val);r.addView(pp);ct.addView(r);}
   page.addView(ct);
-  // backup/update
+  // backup (new system v5.1) + update
   LinearLayout c2=premiumCard(CARD,LINE);
   c2.addView(settingHead("download",L("Backup ও Update","Backup & Update")));
+  boolean hasFolder=BackupManager.hasFolder(this);
+  boolean permLost=BackupManager.permissionLost(this);
+  long lastOk=BackupManager.lastOk(this);
+  String kindLabel=BackupManager.kind(this).equals("drive")?"Google Drive":"File Manager";
+  String folderName=hasFolder?P.getString("backup_folder_name",""):"";
+  String statusLine=!hasFolder
+   ?L("Backup folder বেছে নেওয়া হয়নি","No backup folder chosen")
+   :L("Backup folder: ","Backup folder: ")+kindLabel+(folderName.isEmpty()?"":" • "+folderName);
+  TextView st=tv(statusLine,14.5f,hasFolder&&!permLost?ACC:GOLD,true);
+  st.setPadding(dp(4),dp(2),dp(4),dp(2));c2.addView(st);
+  String lastLine=lastOk>0
+   ?L("শেষ backup: ","Last backup: ")+fmtBackupTime(lastOk)
+   :L("শেষ backup: এখনো হয়নি","Last backup: not yet");
+  TextView lt2=tv(lastLine,14.5f,TX,true);
+  lt2.setPadding(dp(4),dp(2),dp(4),dp(2));c2.addView(lt2);
+  TextView nextLine=tv(hasFolder
+   ?L("Auto backup: প্রতিদিন রাত ৯:০০টা (Asia/Dhaka), app বন্ধ থাকলেও। Notification আসবে না।",
+       "Auto backup: daily 9:00 pm (Asia/Dhaka), even when the app is closed. No notification.")
+   :L("Folder বেছে নিলে প্রতিদিন রাত ৯:০০টায় (Asia/Dhaka) নিজে নিজে backup হবে, app বন্ধ থাকলেও। একবার permission দিলেই হবে।",
+       "Pick a folder once: daily 9:00 pm (Asia/Dhaka) auto backup, even when closed. One-time permission."),
+   12.5f,MUT,false);
+  nextLine.setPadding(dp(4),dp(2),dp(4),dp(6));c2.addView(nextLine);
+  if(permLost){
+   TextView warn=tv(L("সতর্কতা: backup folder-এর permission হারিয়ে গেছে। Change Folder দিয়ে folder আবার বেছে নিন, নাহলে auto backup হবে না।",
+    "Warning: backup folder permission is lost. Pick the folder again with Change Folder, otherwise auto backup will not run."),
+    13.5f,0xFFE08A8A,true);
+   warn.setBackground(round(dark?0xFF3A1F1F:0xFFF7E3E3,16,0xFFE08A8A));
+   warn.setPadding(dp(14),dp(11),dp(14),dp(11));c2.addView(warn);
+  }
+  String status=P.getString("backup_last_status","");
+  if(hasFolder&&!permLost&&(status.equals("failed")||status.equals("verify_failed"))){
+   TextView warn2=tv(L("শেষ backup চেষ্টা সফল হয়নি। Refresh চাপুন; আগের ভালো backup অক্ষত আছে।",
+    "The last backup attempt failed. Tap Refresh; the previous good backup is intact."),13.5f,GOLD,true);
+   warn2.setPadding(dp(4),dp(4),dp(4),dp(4));c2.addView(warn2);
+  }
+  c2.addView(settingRow("chart",hasFolder?L("Change Folder","Change Folder"):L("Backup Folder বেছে নিন","Choose Backup Folder"),
+   L("File Manager অথবা Google Drive","File Manager or Google Drive"),null,v->chooseBackupFolder()));
+  addDivider(c2);
+  c2.addView(settingRow("check","Refresh",
+   hasFolder?L("Permission check করে এখনই backup করুন","Check permission and back up now")
+            :L("আগে backup folder বেছে নিন","Choose a backup folder first"),null,v->refreshBackup()));
+  addDivider(c2);
+  c2.addView(settingRow("upload","Restore",
+   hasFolder?L("Backup folder থেকে হিসাব ফিরিয়ে আনুন","Restore data from the backup folder")
+            :L("আগে backup folder বেছে নিন","Choose a backup folder first"),null,v->restoreFromFolder()));
+  addDivider(c2);
   c2.addView(settingRow("download","Backup Export","সব হিসাব file-এ save করুন",null,v->{
    Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");
    i.putExtra(Intent.EXTRA_TITLE,"my-ramadan-backup.json");startActivityForResult(i,43);}));
   addDivider(c2);
-  c2.addView(settingRow("upload","Backup Import","আগের backup ফিরিয়ে আনুন",null,v->{
+  c2.addView(settingRow("upload","Backup Import","আগের backup file ফিরিয়ে আনুন",null,v->{
    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");startActivityForResult(i,44);}));
   addDivider(c2);
   c2.addView(settingRow("star","Update Check","My Ramadan v"+VERSION+"",null,v->checkUpdate(true)));
   addDivider(c2);
   c2.addView(settingRow("bell",L("Auto Update Check","Auto update check"),L("App খুললে নতুন version খুঁজবে","Check on open"),premiumSwitch("auto_update",true),null));
-  addDivider(c2);
-  String abf=P.getString("auto_backup_folder","");
-  c2.addView(settingRow("chart",L("Auto Backup Folder","Auto backup folder"),
-   abf.isEmpty()?L("Folder বেছে নিলে নিজে নিজে backup হবে","Pick a folder for automatic backup"):L("চালু আছে ✓ বদলাতে tap করুন","On ✓ tap to change"),null,
-   v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
-    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-    try{startActivityForResult(i,45);}catch(Exception e){toast(L("Folder picker খোলা যায়নি","Folder picker unavailable"));}}));
   addDivider(c2);
   c2.addView(settingRow("calendar",L("নতুন কী যোগ হলো","What's new"),"My Ramadan v"+VERSION+"",null,v->show("history",true)));
   page.addView(c2);
@@ -1753,11 +1805,11 @@ public class MainActivity extends Activity implements SensorEventListener{
  void pageHistory(){
   hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
   LinearLayout c=premiumCard(CARD,LINE);
-  String[] items={L("Header ঠিক: My Ramadan এক লাইনে, ছোট version","Header fixed: My Ramadan in one line"),
-   L("সব লেখার size ঠিক করা হয়েছে — অস্বাভাবিক বড়/ছোট নয়","All text sizes normalised"),
-   L("দোয়ার audio এখন online আসল মানুষের তিলাওয়াত — AI/TTS সম্পূর্ণ বাদ","Dua audio is now online human recitation — AI/TTS removed"),
-   L("Profile ও সব page-এর design পরিষ্কার ও premium","Cleaner premium Profile and pages"),
-   L("Countdown, তারিখ, location, backup ও update-এর bug fix","Countdown, date, location, backup & update fixes")};
+  String[] items={L("নতুন backup system: File Manager অথবা Google Drive folder, একবার permission","New backup: File Manager or Google Drive folder, one-time permission"),
+   L("প্রতিদিন রাত ৯:০০টায় (Asia/Dhaka) auto backup — app বন্ধ থাকলেও, notification ছাড়া","Daily 9:00 pm (Asia/Dhaka) auto backup, even when closed, no notification"),
+   L("Change Folder, Refresh ও Restore (হ্যাঁ/না যাচাইসহ)","Change Folder, Refresh and Restore (with Yes/No confirmation)"),
+   L("শেষ backup-এর সময় স্পষ্টভাবে দেখা যাবে","Last backup time shown clearly"),
+   L("নষ্ট backup restore হবে না — বর্তমান হিসাব অক্ষত থাকবে; folder permission হারালে সতর্কতা","Corrupt backups are refused safely; warning if folder permission is lost")};
   for(int i=0;i<items.length;i++){LinearLayout r=row();r.setPadding(dp(2),dp(8),dp(2),dp(8));
    r.addView(new Icon("check",ACC));
    r.addView(tv("  "+num(i+1)+". "+items[i],15,TX,false),new LinearLayout.LayoutParams(0,-2,1));c.addView(r);}
@@ -1776,7 +1828,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    {"pin","Location","GPS বা বেছে নেওয়া জেলা শুধু সেহরি, ইফতার ও নামাজের সময় হিসাবের জন্য।"},
    {"book","কুরআন ও দোয়ার audio","তিলাওয়াত শুনলে online আসল মানুষের কণ্ঠ load হয় (AI নয়); না শুনলে internet লাগে না।"},
    {"bell","Notification","আযান ও reminder আপনার ফোনেই তৈরি হয়।"},
-   {"download","Backup","Export করলে file আপনার বেছে নেওয়া জায়গায় যায়; Import-এ সেই file থেকেই ফেরে।"},
+   {"download","Backup","আপনার বেছে নেওয়া File Manager বা Google Drive folder-এ প্রতিদিন রাত ৯টায় auto backup হয়। Google Drive বেছে নিলে backup file আপনার Drive-এ যাবে।"},
    {"star","Update","নতুন version আছে কিনা GitHub-এ check হয়; Update Now চাপলেই download হয়।"}};
   LinearLayout c=premiumCard(CARD,LINE);
   for(int i=0;i<items.length;i++){
@@ -1791,7 +1843,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   Button wipe=btn(L("সব তথ্য মুছুন","Delete all my data"),true);
   wipe.setOnClickListener(v->dlg().setTitle(L("সব তথ্য মুছবেন?","Delete all data?"))
    .setMessage(L("নাম, ছবি, রোজা, নামাজ, আমল ও সব setting মুছে যাবে।","Name, photo, fasting, prayer, deeds and settings will be deleted."))
-   .setPositiveButton(L("হ্যাঁ, মুছুন","Yes, delete"),(d,w)->{P.edit().clear().apply();applyTheme();
+   .setPositiveButton(L("হ্যাঁ, মুছুন","Yes, delete"),(d,w)->{BackupManager.clearFolder(this);P.edit().clear().apply();applyTheme();
     stack.clear();show("home",false);toast(L("সব তথ্য মুছে গেছে","All data deleted"));})
    .setNegativeButton(L("না","No"),null).show());
   note.addView(wipe);
@@ -1802,69 +1854,117 @@ public class MainActivity extends Activity implements SensorEventListener{
   r.addView(iconCircle(icon,CARD2,GOLD,40));
   r.addView(heading("   "+title,17.5f,TX),new LinearLayout.LayoutParams(0,-2,1));
   return r;}
- String backupJson()throws Exception{JSONObject root=new JSONObject();
-  root.put("app","My Ramadan");root.put("version",VERSION);
-  root.put("date",new SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new Date()));
-  JSONObject data=new JSONObject();
-  for(Map.Entry<String,?> e:P.getAll().entrySet()){
-   if(e.getKey().equals("profile_photo"))continue;
-   JSONObject v=new JSONObject();
-   v.put("t",e.getValue() instanceof Boolean?"b":e.getValue() instanceof Integer?"i":e.getValue() instanceof Float?"f":"s");
-   v.put("v",String.valueOf(e.getValue()));data.put(e.getKey(),v);}
-  root.put("data",data);return root.toString();}
- void exportBackup(Uri u){try{OutputStream os=getContentResolver().openOutputStream(u);
-   os.write(backupJson().getBytes("UTF-8"));os.close();toast(L("Backup save হয়েছে ✓","Backup saved ✓"));
-  }catch(Exception e){toast(L("Backup হয়নি","Backup failed"));}}
- void autoBackupIfSet(){String folder=P.getString("auto_backup_folder","");if(folder.isEmpty())return;
-  long last=P.getLong("auto_backup_last",0);
-  if(System.currentTimeMillis()-last<86400000L)return;
+ String fmtBackupTime(long ms){
+  SimpleDateFormat f=new SimpleDateFormat("dd MMM yyyy, hh:mm a",Locale.ENGLISH);
+  f.setTimeZone(TimeZone.getTimeZone("Asia/Dhaka"));
+  String t=f.format(new Date(ms));
+  if(en())return t+" (Asia/Dhaka)";
+  StringBuilder b=new StringBuilder();
+  for(char ch:t.toCharArray())b.append(ch>='0'&&ch<='9'?(char)('০'+ch-'0'):ch);
+  return b.toString().replace("AM","am").replace("PM","pm");
+ }
+ void chooseBackupFolder(){
+  dlg().setTitle(L("Backup folder কোথায় রাখবেন?","Where should backups go?"))
+   .setMessage(L("একবার বেছে নিলেই হবে। প্রতিদিন রাত ৯:০০টায় (Asia/Dhaka) নিজে নিজে backup হবে।",
+    "Choose once. Auto backup runs daily at 9:00 pm (Asia/Dhaka)."))
+   .setPositiveButton("File Manager",(d,w)->openFolderPicker(false))
+   .setNegativeButton("Google Drive",(d,w)->openFolderPicker(true))
+   .setNeutralButton(L("বাতিল","Cancel"),null).show();
+ }
+ void openFolderPicker(boolean drive){
+  if(drive)toast(L("Picker-এ Google Drive থেকে একটি folder বেছে নিন","In the picker, choose a folder from Google Drive"));
+  Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+  i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+   |Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+  try{startActivityForResult(i,45);}
+  catch(Exception e){toast(L("Folder picker খোলা যায়নি","Folder picker unavailable"));}
+ }
+ void refreshBackup(){
+  if(!BackupManager.hasFolder(this)){chooseBackupFolder();return;}
+  if(BackupManager.permissionLost(this)){
+   P.edit().putBoolean("backup_permission_lost",true).apply();
+   show("settings",false,true);
+   toast(L("Folder permission হারিয়ে গেছে — Change Folder দিয়ে আবার বেছে নিন","Folder permission lost — pick again with Change Folder"));
+   return;
+  }
+  toast(L("Backup হচ্ছে…","Backing up…"));
+  new Thread(()->{boolean ok=BackupManager.writeBackup(getApplicationContext());
+   BackupManager.schedule(getApplicationContext());
+   H.post(()->{if(screen.equals("settings"))show("settings",false,true);
+    toast(ok?L("Backup হয়েছে ✓","Backup done ✓")
+           :L("Backup হয়নি — আগের ভালো backup অক্ষত আছে","Backup failed — previous good backup is intact"));});}).start();
+ }
+ void restoreFromFolder(){
+  if(!BackupManager.hasFolder(this)){chooseBackupFolder();return;}
+  toast(L("Backup check হচ্ছে…","Checking backup…"));
   new Thread(()->{
-   try{Uri tree=Uri.parse(folder);
-    String docId=android.provider.DocumentsContract.getTreeDocumentId(tree);
-    Uri dir=android.provider.DocumentsContract.buildDocumentUriUsingTree(tree,docId);
-    Uri file=android.provider.DocumentsContract.createDocument(getContentResolver(),dir,
-     "application/json","my-ramadan-backup-"+new SimpleDateFormat("yyyyMMdd",Locale.US).format(new Date())+".json");
-    if(file!=null){OutputStream os=getContentResolver().openOutputStream(file);
-     os.write(backupJson().getBytes("UTF-8"));os.close();
-     P.edit().putLong("auto_backup_last",System.currentTimeMillis()).apply();}
-   }catch(Exception e){}}).start();}
+   try{String json=BackupManager.readBackupFromFolder(getApplicationContext());
+    BackupManager.Parsed parsed=BackupManager.validate(json);
+    String when=parsed.root.optString("date","");
+    long at=parsed.root.optLong("exported_at",0);
+    String whenTxt=at>0?fmtBackupTime(at):when;
+    String ver=parsed.root.optString("version","");
+    H.post(()->dlg().setTitle(L("Backup restore করবেন?","Restore backup?"))
+     .setMessage(L("Backup-এর সময়: ","Backup time: ")+whenTxt
+      +(ver.isEmpty()?"":"\nVersion: v"+ver)
+      +L("\n\nবর্তমান সব হিসাব backup-এর হিসাব দিয়ে বদলে যাবে।","\n\nCurrent data will be replaced by the backup."))
+     .setPositiveButton(L("হ্যাঁ, restore","Yes, restore"),(d,w)->applyRestoreUi(json))
+     .setNegativeButton(L("না","No"),null).show());
+   }catch(Exception e){
+    H.post(()->{
+     if("permission".equals(e.getMessage())){
+      if(screen.equals("settings"))show("settings",false,true);
+      toast(L("Folder permission হারিয়ে গেছে — Change Folder দিয়ে আবার বেছে নিন","Folder permission lost — pick again with Change Folder"));
+     }else if("not found".equals(e.getMessage())){
+      toast(L("Backup folder-এ এখনো backup file নেই — Refresh চাপুন","No backup file yet — tap Refresh"));
+     }else{
+      dlg().setTitle(L("Backup পড়া যায়নি","Could not read backup"))
+       .setMessage(L("Backup file নষ্ট বা সঠিক My Ramadan backup নয়। বর্তমান হিসাব বদলায়নি, চিন্তা নেই।",
+        "The backup file is corrupt or not a My Ramadan backup. Your current data is unchanged."))
+       .setPositiveButton(L("ঠিক আছে","OK"),null).show();
+     }});
+   }
+  }).start();
+ }
+ void applyRestoreUi(String json){
+  new Thread(()->{
+   try{BackupManager.applyRestore(getApplicationContext(),json);
+    H.post(()->{applyTheme();scheduleAll(this);BackupManager.schedule(this);
+     show("settings",false,true);toast(L("Backup restore হয়েছে ✓","Backup restored ✓"));});
+   }catch(Exception e){
+    H.post(()->dlg().setTitle(L("Restore হয়নি","Restore failed"))
+     .setMessage(L("Backup file সঠিক নয়। বর্তমান হিসাব অক্ষত আছে।","The backup file is not valid. Your current data is intact."))
+     .setPositiveButton(L("ঠিক আছে","OK"),null).show());
+   }
+  }).start();
+ }
+ String backupJson()throws Exception{return BackupManager.buildJson(this);}
+ void exportBackup(Uri u){new Thread(()->{
+   try{String json=BackupManager.buildJson(getApplicationContext());
+    OutputStream os=getContentResolver().openOutputStream(u,"wt");
+    if(os==null)throw new IOException("open");
+    os.write(json.getBytes("UTF-8"));os.close();
+    H.post(()->toast(L("Backup save হয়েছে ✓","Backup saved ✓")));
+   }catch(Exception e){H.post(()->toast(L("Backup হয়নি","Backup failed")));}}).start();}
  void importBackup(Uri u){
-  dlg().setTitle(L("Backup restore করবেন?","Restore backup?"))
-   .setMessage(L("বর্তমান সব হিসাব backup-এর হিসাব দিয়ে বদলে যাবে।","Current data will be replaced by the backup."))
-   .setPositiveButton(L("হ্যাঁ, restore","Yes, restore"),(d,w)->doImportBackup(u))
-   .setNegativeButton(L("না","No"),null).show();}
- void doImportBackup(Uri u){try{InputStream is=getContentResolver().openInputStream(u);
-   ByteArrayOutputStream bo=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;
-   while((n=is.read(buf))>0)bo.write(buf,0,n);is.close();
-   JSONObject root=new JSONObject(bo.toString("UTF-8"));
-   JSONObject o=root.has("data")?root.getJSONObject("data"):root;
-   if(root.has("app")&&!"My Ramadan".equals(root.optString("app")))throw new IOException("wrong app");
-   SharedPreferences.Editor ed=P.edit();ed.clear();
-   Iterator<String> it=o.keys();while(it.hasNext()){String k=it.next();
-    if(k.equals("profile_photo")||k.length()>80||k.contains("/")||k.contains(".."))continue;
-    Object raw=o.opt(k);
-    if(raw instanceof JSONObject){JSONObject v=(JSONObject)raw;String t=v.optString("t","s"),val=v.optString("v","");
-     try{
-      if(t.equals("b"))ed.putBoolean(k,Boolean.parseBoolean(val));
-      else if(t.equals("i"))ed.putInt(k,Integer.parseInt(val));
-      else if(t.equals("f"))ed.putFloat(k,Float.parseFloat(val));
-      else ed.putString(k,val);
-     }catch(Exception e){}}
-    else if(raw instanceof Boolean)ed.putBoolean(k,(Boolean)raw);
-    else if(raw instanceof Integer)ed.putInt(k,(Integer)raw);
-    else ed.putString(k,String.valueOf(raw));}
-   ed.apply();
-   // validate ranges
-   SharedPreferences.Editor fix=P.edit();
-   try{double la=lat();if(la<-90||la>90)fix.putString("lat","23.8103");}catch(Exception e){fix.putString("lat","23.8103");}
-   try{double ln=lng();if(ln<-180||ln>180)fix.putString("lng","90.4125");}catch(Exception e){fix.putString("lng","90.4125");}
-   int ls=P.getInt("quran_last_surah",0);if(ls<0||ls>114)fix.putInt("quran_last_surah",0);
-   if(P.getInt("khatm_read",0)<0||P.getInt("khatm_read",0)>604)fix.putInt("khatm_read",0);
-   float qf=P.getFloat("quran_font",27f);if(qf<20||qf>40)fix.putFloat("quran_font",27f);
-   fix.apply();
-   applyTheme();scheduleAll(this);show("settings",false,true);
-   toast(L("Backup restore হয়েছে ✓","Backup restored ✓"));
-  }catch(Exception e){toast(L("Backup পড়া যায়নি — সঠিক My Ramadan backup file দিন","Could not read backup"));}}
+  new Thread(()->{
+   try{String json=BackupManager.readUri(getApplicationContext(),u);
+    BackupManager.Parsed parsed=BackupManager.validate(json);
+    long at=parsed.root.optLong("exported_at",0);
+    String whenTxt=at>0?fmtBackupTime(at):parsed.root.optString("date","");
+    H.post(()->dlg().setTitle(L("Backup restore করবেন?","Restore backup?"))
+     .setMessage((whenTxt.isEmpty()?"":L("Backup-এর সময়: ","Backup time: ")+whenTxt+"\n\n")
+      +L("বর্তমান সব হিসাব backup-এর হিসাব দিয়ে বদলে যাবে।","Current data will be replaced by the backup."))
+     .setPositiveButton(L("হ্যাঁ, restore","Yes, restore"),(d,w)->applyRestoreUi(json))
+     .setNegativeButton(L("না","No"),null).show());
+   }catch(Exception e){
+    H.post(()->dlg().setTitle(L("Backup পড়া যায়নি","Could not read backup"))
+     .setMessage(L("Backup file নষ্ট বা সঠিক My Ramadan backup নয়। বর্তমান হিসাব বদলায়নি।",
+      "The backup file is corrupt or not a My Ramadan backup. Your current data is unchanged."))
+     .setPositiveButton(L("ঠিক আছে","OK"),null).show());
+   }
+  }).start();
+ }
  // ---------- LOCATION ----------
  void pageLocation(){
   hero(L("Location","Location"),"সেহরি, ইফতার, নামাজ, সূর্যোদয়, সূর্যাস্ত — সব এই জায়গা অনুযায়ী বদলাবে ইনশাআল্লাহ");
@@ -1977,7 +2077,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    "খতম plan ও Continue","বিভিন্ন category-র দোয়া: আরবি + উচ্চারণ + অর্থ + সূত্র, online আসল তিলাওয়াত (AI নয়)",
    "ডিজিটাল তাসবিহ","মহান আল্লাহ তায়ালার ৯৯ নাম অর্থসহ","কিবলা কম্পাস ও কাছের মসজিদ",
    "যাকাত ও ফিতরা হিসাব","আযান/sehri/iftar reminder","Dark / Light / System mode",
-   "Backup Export/Import","Update popup ও app-এর ভিতরে download/install","Developer Info ও বাকি app","English / বাংলা ভাষা","Mid theme","Favourite সূরা, দোয়া ও ৯৯ নাম","আয়াত bookmark ও Continue","তিলাওয়াত download, speed, repeat ও reciter বাছাই","Auto backup folder","নতুন কী যোগ হলো (History)"};
+   "Backup: File Manager / Google Drive, রাত ৯টায় auto, Refresh/Restore","Update popup ও app-এর ভিতরে download/install","Developer Info ও বাকি app","English / বাংলা ভাষা","Mid theme","Favourite সূরা, দোয়া ও ৯৯ নাম","আয়াত bookmark ও Continue","তিলাওয়াত download, speed, repeat ও reciter বাছাই","শেষ backup সময় ও permission সতর্কতা","নতুন কী যোগ হলো (History)"};
   for(int i=0;i<f.length;i++){LinearLayout r=row();r.setPadding(dp(2),dp(7),dp(2),dp(7));
    r.addView(new Icon("check",ACC));
    r.addView(tv("  "+Prayer.bn(i+1)+". "+f[i],15,TX,false),new LinearLayout.LayoutParams(0,-2,1));

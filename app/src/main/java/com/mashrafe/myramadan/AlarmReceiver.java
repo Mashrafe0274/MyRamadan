@@ -27,8 +27,23 @@ public class AlarmReceiver extends BroadcastReceiver{
      MainActivity.instance.setAudioUi("▶  Play","Pause করা আছে");
      MainActivity.instance.cancelAudioNotification();}}catch(Exception ignored){}
    return;}
+  if(BackupManager.ACTION_AUTO.equals(action)){
+   // Daily 9:00 pm Asia/Dhaka auto backup. No notification, ever.
+   final PendingResult result=goAsync();
+   final Context app=c.getApplicationContext();
+   new Thread(()->{
+    try{BackupManager.migrate(app);BackupManager.writeBackup(app);}
+    catch(Exception ignored){}
+    finally{
+     try{BackupManager.schedule(app);}catch(Exception ignored){}
+     try{result.finish();}catch(Exception ignored){}
+    }
+   }).start();
+   return;
+  }
   if(isRescheduleAction(action)){
    try{ MainActivity.scheduleAll(c); }catch(Exception ignored){}
+   try{ BackupManager.migrate(c);BackupManager.schedule(c);BackupManager.maybeCatchUp(c); }catch(Exception ignored){}
    return;
   }
   String title=i==null?null:i.getStringExtra("title");
