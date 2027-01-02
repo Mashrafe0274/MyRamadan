@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="8.0";
+ static final String VERSION="8.1";
  String screen="home"; int seerahIdx=0,pillarIdx=0; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -46,6 +46,77 @@ public class MainActivity extends Activity implements SensorEventListener{
   return out;}
  void saveCsv(String key,java.util.List<Integer> v){StringBuilder b=new StringBuilder();
   for(int x:v){if(b.length()>0)b.append(",");b.append(x);}P.edit().putString(key,b.toString()).apply();}
+ // ---------- multiple playlists ----------
+ void ensurePlaylists(){
+  if(P.getInt("playlist_count",0)<=0){
+   P.edit().putInt("playlist_count",1)
+    .putString("playlist_name_0",L("আমার Playlist","My Playlist"))
+    .putString("playlist_list_0",P.getString("playlist_surahs",""))
+    .putInt("playlist_active",0).apply();}}
+ int playlistCount(){ensurePlaylists();return Math.max(1,P.getInt("playlist_count",1));}
+ String playlistName(int i){ensurePlaylists();
+  String n=P.getString("playlist_name_"+i,"");return n.isEmpty()?("Playlist "+(i+1)):n;}
+ java.util.List<Integer> playlistList(int i){ensurePlaylists();return csvInts("playlist_list_"+i);}
+ int activePlaylist(){ensurePlaylists();
+  int a=P.getInt("playlist_active",0);return a<0||a>=playlistCount()?0:a;}
+ java.util.List<Integer> activePlaylistList(){return playlistList(activePlaylist());}
+ void saveActivePlaylist(java.util.List<Integer> v){
+  saveCsv("playlist_list_"+activePlaylist(),v);
+  if(activePlaylist()==0)saveCsv("playlist_surahs",v);}
+ void savePlaylistList(int i,java.util.List<Integer> v){
+  saveCsv("playlist_list_"+i,v);if(i==0)saveCsv("playlist_surahs",v);}
+ int createPlaylist(String name){
+  ensurePlaylists();int i=playlistCount();
+  String n=name==null?"":name.trim();if(n.isEmpty())n="Playlist "+(i+1);
+  P.edit().putInt("playlist_count",i+1).putString("playlist_name_"+i,n)
+   .putString("playlist_list_"+i,"").putInt("playlist_active",i).apply();
+  return i;}
+ boolean inAnyPlaylist(int surah){
+  for(int i=0;i<playlistCount();i++)if(playlistList(i).contains(surah))return true;return false;}
+ // Add-playlist sheet: every playlist, save to an existing one, or make a new one
+ void addToPlaylistDialog(int surah){
+  ensurePlaylists();
+  LinearLayout box=col();box.setPadding(dp(18),dp(8),dp(18),dp(8));
+  box.addView(tv(L("কোন Playlist-এ save করবেন?","Save to which playlist?"),15,TX,true));
+  final AlertDialog[] holder=new AlertDialog[1];
+  for(int i=0;i<playlistCount();i++){final int idx=i;
+   boolean has=playlistList(i).contains(surah);
+   LinearLayout r=row();r.setPadding(dp(4),dp(11),dp(4),dp(11));
+   r.addView(iconCircle(has?"check":"list",has?GOLD:CARD2,has?0xFF1C2A1A:ACC,42));
+   LinearLayout t=col();t.setPadding(dp(12),0,dp(8),0);
+   t.addView(tv(playlistName(i),15.5f,TX,true));
+   t.addView(tv(num(playlistList(i).size())+L("টি সূরা"," surahs")
+     +(has?L(" • এই সূরা আছে ✓"," • this surah is in it ✓"):""),12.5f,MUT,false));
+   r.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+   r.addView(tv(has?"✓":"+",20,has?GOLD:MUT,true));
+   r.setOnClickListener(v->{
+    java.util.List<Integer> cur=playlistList(idx);
+    if(cur.contains(surah)){cur.remove((Integer)surah);
+     toast(L("Playlist থেকে বাদ: ","Removed from ")+playlistName(idx));}
+    else{cur.add(surah);
+     toast(L("Save হয়েছে ✓ ","Saved ✓ ")+playlistName(idx));}
+    savePlaylistList(idx,cur);
+    P.edit().putInt("playlist_active",idx).apply();
+    if(holder[0]!=null)holder[0].dismiss();
+    show(screen,false,true);});
+   box.addView(r);}
+  EditText nameIn=new EditText(this);
+  nameIn.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,15);nameIn.setTypeface(SANS);
+  nameIn.setHint(L("নতুন Playlist-এর নাম লিখুন…","New playlist name…"));
+  nameIn.setTextColor(TX);nameIn.setHintTextColor(MUT);
+  box.addView(nameIn);
+  Button mk=btn("＋ "+L("নতুন Playlist বানিয়ে save করুন","Create new playlist & save"),true);
+  mk.setOnClickListener(v->{
+   int idx=createPlaylist(nameIn.getText().toString());
+   java.util.List<Integer> cur=new ArrayList<>();cur.add(surah);
+   savePlaylistList(idx,cur);
+   toast(L("নতুন Playlist-এ save হয়েছে ✓ ","Saved to new playlist ✓ ")+playlistName(idx));
+   if(holder[0]!=null)holder[0].dismiss();
+   show(screen,false,true);});
+  box.addView(mk);
+  ScrollView sv=new ScrollView(this);sv.addView(box);
+  holder[0]=dlg().setTitle(L("Add playlist — সূরা ","Add playlist — Surah ")+Data.SURAH_BN[surah-1])
+   .setView(sv).setNegativeButton(L("বন্ধ","Close"),null).show();}
  void pushRecent(int n){java.util.List<Integer> r=csvInts("recent_surahs");r.remove((Integer)n);r.add(0,n);
   while(r.size()>10)r.remove(r.size()-1);saveCsv("recent_surahs",r);}
  SensorManager sm; float azimuth=0,smoothAzimuth=-999f; boolean qiblaAligned=false; View compassView; TextView compassTxt;
@@ -1369,7 +1440,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   juzCh.setOnClickListener(v->{if(juzFilter>0){juzFilter=0;show("quran",false,true);}else pickJuz();});fr.addView(juzCh);
   TextView dlCh=chip("⬇ "+L("Download","Downloads")+" ("+num(downloadedSurahs().size())+")",false);
   dlCh.setOnClickListener(v->show("downloads",true));fr.addView(dlCh);
-  TextView plCh=chip("♪ Playlist ("+num(csvInts("playlist_surahs").size())+")",false);
+  TextView plCh=chip("♪ Playlist ("+num(activePlaylistList().size())+")",false);
   plCh.setOnClickListener(v->show("playlist",true));fr.addView(plCh);
   TextView moreCh=chip(L("খতম • সম্প্রতি শোনা","Khatm • Recent"),false);
   moreCh.setOnClickListener(v->quranExtras());fr.addView(moreCh);
@@ -1422,7 +1493,7 @@ public class MainActivity extends Activity implements SensorEventListener{
     ch.setOnClickListener(v->{if(extrasDlg[0]!=null)extrasDlg[0].dismiss();openPlayer(n,false);});rr.addView(ch);}
    hs.addView(rr);box.addView(hs);}
   // playlist
-  java.util.List<Integer> pl=csvInts("playlist_surahs");
+  java.util.List<Integer> pl=activePlaylistList();
   box.addView(heading(L("আমার Playlist","My Playlist")+" ("+num(pl.size())+")",16,TX));
   if(pl.isEmpty())box.addView(tv(L("সূরার page থেকে Playlist-এ যোগ করুন","Add surahs from a surah page"),13,MUT,false));
   else{StringBuilder names=new StringBuilder();
@@ -1432,7 +1503,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    Button playAll=btn("▶ "+L("Playlist চালান","Play playlist"),true);
    playAll.setOnClickListener(v->{if(extrasDlg[0]!=null)extrasDlg[0].dismiss();openPlayer(pl.get(0),true);});
    Button clearPl=btn(L("Playlist মুছুন","Clear"),false);
-   clearPl.setOnClickListener(v->{saveCsv("playlist_surahs",new ArrayList<>());show("quran",false,true);});
+   clearPl.setOnClickListener(v->{saveActivePlaylist(new ArrayList<>());show("quran",false,true);});
    pr.addView(playAll,new LinearLayout.LayoutParams(0,-2,1.4f));
    pr.addView(clearPl,new LinearLayout.LayoutParams(0,-2,1));box.addView(pr);}
   ScrollView sv=new ScrollView(this);sv.addView(box);
@@ -1591,11 +1662,8 @@ public class MainActivity extends Activity implements SensorEventListener{
                :L("Favourite list থেকে বাদ দেওয়া হয়েছে","Removed from Favourite list"));
      show("surah",false,true);}),
     new LinearLayout.LayoutParams(0,-2,1));
-   java.util.List<Integer> plNow=csvInts("playlist_surahs");
-   actions.addView(playerAction("plus","+",plNow.contains(s.n),
-    v->{java.util.List<Integer> pl2=csvInts("playlist_surahs");
-     if(pl2.contains(s.n))pl2.remove((Integer)s.n);else pl2.add(s.n);
-     saveCsv("playlist_surahs",pl2);show("surah",false,true);}),
+   actions.addView(playerAction("plus","Add playlist",inAnyPlaylist(s.n),
+    v->addToPlaylistDialog(s.n)),
     new LinearLayout.LayoutParams(0,-2,1));
    actions.addView(playerAction("repeat","Repeat",P.getBoolean("audio_repeat",false),
     v->{boolean nv=!P.getBoolean("audio_repeat",false);
@@ -1921,12 +1989,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout actions=row();actions.setPadding(0,dp(roomy?14:compact?6:12),0,0);
   actions.addView(playerAction("download","Download",false,pAccent,pCard,pMut,v->downloadSurah(s)),
    new LinearLayout.LayoutParams(0,-2,1));
-  java.util.List<Integer> plNow=csvInts("playlist_surahs");
-  actions.addView(playerAction("plus","+",plNow.contains(s.n),pAccent,pCard,pMut,
-   v->{java.util.List<Integer> pl2=csvInts("playlist_surahs");
-    if(pl2.contains(s.n)){pl2.remove((Integer)s.n);toast(L("Playlist থেকে বাদ","Removed from playlist"));}
-    else{pl2.add(s.n);toast(L("Playlist-এ যোগ হয়েছে ✓","Added to playlist ✓"));}
-    saveCsv("playlist_surahs",pl2);show("player",false,true);}),
+  actions.addView(playerAction("plus","Add playlist",inAnyPlaylist(s.n),pAccent,pCard,pMut,
+   v->addToPlaylistDialog(s.n)),
    new LinearLayout.LayoutParams(0,-2,1));
   actions.addView(playerAction("list",L("সব সূরা","All surahs"),false,pAccent,pCard,pMut,
    v->show("playlist",true)),new LinearLayout.LayoutParams(0,-2,1));
@@ -2368,7 +2432,7 @@ public class MainActivity extends Activity implements SensorEventListener{
      if(P.getBoolean("audio_shuffle",false)){
       int nx=1+new java.util.Random().nextInt(114);
       playSurahByNumber(nx,audioFromPlaylist);return;}
-     if(audioFromPlaylist){java.util.List<Integer> pl=csvInts("playlist_surahs");
+     if(audioFromPlaylist){java.util.List<Integer> pl=activePlaylistList();
       int idx=pl.indexOf(audioSurah);
       if(idx>=0&&idx+1<pl.size()){playSurahByNumber(pl.get(idx+1),true);return;}}
      if(P.getBoolean("audio_autonext",true)&&audioSurah<114){
@@ -3202,12 +3266,39 @@ public class MainActivity extends Activity implements SensorEventListener{
      .setNegativeButton(L("না","No"),null).show()));}
  }
  void pagePlaylist(){
-  java.util.List<Integer> pl=csvInts("playlist_surahs");
-  hero("Playlist",pl.isEmpty()?L("Playlist খালি","Playlist is empty")
-   :num(pl.size())+L("টি সূরা পরপর চলবে ইনশাআল্লাহ"," surahs will play one after another"));
+  ensurePlaylists();
+  java.util.List<Integer> pl=activePlaylistList();
+  hero("Playlist",playlistName(activePlaylist())+" • "
+   +(pl.isEmpty()?L("খালি","empty")
+   :num(pl.size())+L("টি সূরা পরপর চলবে ইনশাআল্লাহ"," surahs will play one after another")));
+  // all playlists: tap to open, plus create a new one
+  LinearLayout allc=styledCard(CARD,LINE);
+  allc.addView(heading(L("সব Playlist","All playlists"),17,TX));
+  for(int i=0;i<playlistCount();i++){final int idx=i;boolean act=idx==activePlaylist();
+   LinearLayout r=row();r.setPadding(dp(2),dp(9),dp(2),dp(9));
+   r.addView(iconCircle("list",act?GOLD:CARD2,act?0xFF1C2A1A:ACC,42));
+   LinearLayout t=col();t.setPadding(dp(12),0,dp(8),0);
+   t.addView(tv(playlistName(i)+(act?" ✓":""),15.5f,TX,true));
+   t.addView(tv(num(playlistList(i).size())+L("টি সূরা"," surahs"),12.5f,MUT,false));
+   r.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+   r.addView(tv("›",20,MUT,false));
+   r.setOnClickListener(v->{P.edit().putInt("playlist_active",idx).apply();
+    show("playlist",false,true);});
+   allc.addView(r);}
+  EditText newName=new EditText(this);
+  newName.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,15);newName.setTypeface(SANS);
+  newName.setHint(L("নতুন Playlist-এর নাম লিখুন…","New playlist name…"));
+  newName.setTextColor(TX);newName.setHintTextColor(MUT);
+  allc.addView(newName);
+  Button mkPl=btn("＋ "+L("নতুন Playlist যোগ করুন","Add new playlist"),true);
+  mkPl.setOnClickListener(v->{int idx=createPlaylist(newName.getText().toString());
+   toast(L("নতুন Playlist হয়েছে ✓ ","New playlist created ✓ ")+playlistName(idx));
+   show("playlist",false,true);});
+  allc.addView(mkPl);
+  page.addView(allc);
   if(pl.isEmpty()){
    LinearLayout c=styledCard(CARD,LINE);
-   c.addView(tv(L("সূরার page বা player থেকে Playlist button চাপলেই সূরা এখানে যোগ হবে।",
+   c.addView(tv(L("Player-এর + Add playlist থেকে এই Playlist-এ সূরা save করুন, অথবা নিচের list থেকে + চাপুন।",
     "Tap the Playlist button on a surah page or in the player to add surahs here."),15,TX,false));
    Button go=btn(L("কুরআন page-এ যান","Go to Quran"),true);
    go.setOnClickListener(v->show("quran",true));c.addView(go);page.addView(c);}
@@ -3218,7 +3309,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   acts.addView(playAll,new LinearLayout.LayoutParams(0,-2,1.4f));
   Button clear=btn(L("সব মুছুন","Clear all"),false);
   clear.setOnClickListener(v->dlg().setTitle(L("Playlist মুছবেন?","Clear playlist?"))
-   .setPositiveButton(L("হ্যাঁ","Yes"),(d,w)->{saveCsv("playlist_surahs",new ArrayList<>());
+   .setPositiveButton(L("হ্যাঁ","Yes"),(d,w)->{saveActivePlaylist(new ArrayList<>());
      show("playlist",false,true);})
    .setNegativeButton(L("না","No"),null).show());
   acts.addView(clear,new LinearLayout.LayoutParams(0,-2,1));
@@ -3227,8 +3318,8 @@ public class MainActivity extends Activity implements SensorEventListener{
    page.addView(surahRow(fn,num(i+1)+L(" নম্বরে চলবে"," in queue")
      +(isDownloaded(fn)?" • ⬇ "+L("Download করা","Downloaded"):""),
     v->{curSurah=fn;show("surah",true);},
-    "x",v->{java.util.List<Integer> cur=csvInts("playlist_surahs");
-      cur.remove((Integer)fn);saveCsv("playlist_surahs",cur);
+    "x",v->{java.util.List<Integer> cur=activePlaylistList();
+      cur.remove((Integer)fn);saveActivePlaylist(cur);
       show("playlist",false,true);
       toast(L("Playlist থেকে বাদ","Removed from playlist"));}));}
   }
@@ -3238,23 +3329,24 @@ public class MainActivity extends Activity implements SensorEventListener{
   ah.addView(tv(L("+ চাপলেই Playlist-এ যোগ হবে, আবার চাপলে বাদ যাবে।",
    "Tap + to add to the playlist, tap again to remove."),13,MUT,false));
   page.addView(ah);
-  java.util.List<Integer> curPl=csvInts("playlist_surahs");
+  java.util.List<Integer> curPl=activePlaylistList();
   for(int n=1;n<=114;n++){final int fn=n;boolean inPl=curPl.contains(n);
    page.addView(surahRow(n,(inPl?L("Playlist-এ আছে ✓","In playlist ✓")
      :L("Playlist-এ যোগ করতে + চাপুন","Tap + to add to playlist"))
      +(isDownloaded(n)?" • ⬇ "+L("Download করা","Downloaded"):""),
     v->{curSurah=fn;show("surah",true);},
     inPl?"check":"plus",
-    v->{java.util.List<Integer> cur=csvInts("playlist_surahs");
+    v->{java.util.List<Integer> cur=activePlaylistList();
      if(cur.contains(fn)){cur.remove((Integer)fn);
       toast(L("Playlist থেকে বাদ","Removed from playlist"));}
      else{cur.add(fn);toast(L("Playlist-এ যোগ হয়েছে ✓","Added to playlist ✓"));}
-     saveCsv("playlist_surahs",cur);show("playlist",false,true);}));}
+     saveActivePlaylist(cur);show("playlist",false,true);}));}
  }
  void pageHistory(){
   hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
   LinearLayout c=styledCard(CARD,LINE);
   String[] items={
+   L("Player-এর + icon-এর নিচে Add playlist লেখা — click করলেই সব Playlist দেখা যাবে, আগের Playlist-এ save করা যাবে, নতুন Playlist বানিয়েও save করা যাবে","Add playlist label under the player's + icon — tap to see all playlists, save into an existing one, or create a new playlist and save"),
    L("Timer পুরো এক screen-এ — নিচের নামাজের card আর কাটা নয়, SEHRI/IFTAR লেখাও পুরো দেখাবে, scroll লাগবে না","Timer fits one screen — the prayer card at the bottom is no longer cut, SEHRI/IFTAR labels fully visible, no scroll"),
    L("Settings গোছানো — ১ থেকে ৭ নম্বর section: চেহারা ও ভাষা, Player, Location, সময়, Backup, Update, আরও; সব লেখা বাংলায়, icon নাম অনুযায়ী","Settings tidied into numbered sections 1–7: appearance & language, Player, Location, times, Backup, Update, More; Bangla labels, name-matched icons"),
    L("নবীজি (সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম)-এর জীবনী আরও বিস্তারিত — তারিখ অনুযায়ী সব বড় ঘটনার তালিকা, প্রতিটা অধ্যায়ে ঘটনা ধরে ধরে full details, আর প্রতিদিনের জীবনযাপন","Seerah in far more detail — a date-by-date list of all major events, event-by-event detail in every chapter, and his daily routine"),
