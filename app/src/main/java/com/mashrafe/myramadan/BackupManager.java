@@ -335,7 +335,9 @@ public class BackupManager {
  }
 
  // ---------- SAF file access ----------
- static Uri findBackupFile(Context c,Uri tree){
+ static final String FILE_PREFIX="my-ramadan-backup-";
+ static java.util.List<Object[]> listBackupFiles(Context c,Uri tree){
+  java.util.List<Object[]> out=new ArrayList<>();
   Cursor cur=null;
   try{String treeId=DocumentsContract.getTreeDocumentId(tree);
    Uri children=DocumentsContract.buildChildDocumentsUriUsingTree(tree,treeId);
@@ -343,12 +345,22 @@ public class BackupManager {
     DocumentsContract.Document.COLUMN_DOCUMENT_ID,
     DocumentsContract.Document.COLUMN_DISPLAY_NAME},null,null,null);
    if(cur!=null)while(cur.moveToNext()){
-    if(FILE_NAME.equals(cur.getString(1)))
-     return DocumentsContract.buildDocumentUriUsingTree(tree,cur.getString(0));
+    String name=cur.getString(1);
+    if(name!=null&&(name.equals(FILE_NAME)||(name.startsWith(FILE_PREFIX)&&name.endsWith(".json"))))
+     out.add(new Object[]{name,DocumentsContract.buildDocumentUriUsingTree(tree,cur.getString(0))});
    }
   }catch(Exception ignored){}
   finally{if(cur!=null)cur.close();}
-  return null;
+  // newest timestamped first; legacy fixed name last
+  out.sort((a,b2)->{
+   String x=(String)a[0],y=(String)b2[0];
+   if(x.equals(FILE_NAME))return 1;if(y.equals(FILE_NAME))return -1;
+   return y.compareTo(x);});
+  return out;
+ }
+ static Uri findBackupFile(Context c,Uri tree){
+  java.util.List<Object[]> files=listBackupFiles(c,tree);
+  return files.isEmpty()?null:(Uri)files.get(0)[1];
  }
 
  static String readUri(Context c,Uri u)throws Exception{
@@ -390,7 +402,7 @@ public class BackupManager {
  static boolean writeBackup(Context c){
   synchronized(LOCK){
    SharedPreferences p=prefs(c);
-   Uri file=null;String previousGood=null;
+   Uri file=null;
    try{
     p.edit().putLong("backup_last_attempt",System.currentTimeMillis()).apply();
     if(!hasFolder(c)){p.edit().putString("backup_last_status","no_folder").apply();return false;}
@@ -401,22 +413,21 @@ public class BackupManager {
     }
     Uri tree=Uri.parse(folderUri(c));
     String json=buildJson(c);
-    file=findBackupFile(c,tree);
-    if(file!=null){
-     try{String old=readUri(c,file);validate(old);previousGood=old;}catch(Exception ignored){}
-    }
-    if(file==null){
-     String treeId=DocumentsContract.getTreeDocumentId(tree);
-     Uri dir=DocumentsContract.buildDocumentUriUsingTree(tree,treeId);
-     file=DocumentsContract.createDocument(c.getContentResolver(),dir,"application/json",FILE_NAME);
-     if(file==null)throw new Exception("create failed");
-    }
-    writeUri(c,file,json);
-    // Read-back verify (one retry: cloud providers can lag a moment).
+    // Drive-safe: write a brand-new timestamped file directly.
+    // Overwriting/renaming fails on Drive's async provider.
+    String stamp=new SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date());
+    String treeId=DocumentsContract.getTreeDocumentId(tree);
+    Uri dir=DocumentsContract.buildDocumentUriUsingTree(tree,treeId);
+    file=DocumentsContract.createDocument(c.getContentResolver(),dir,"application/json",
+     FILE_PREFIX+stamp+".json");
+    if(file==null)throw new Exception("create failed");
+    OutputStream os=c.getContentResolver().openOutputStream(file,"w");
+    if(os==null)throw new Exception("cannot open for write");
+    try{os.write(json.getBytes(StandardCharsets.UTF_8));os.flush();}finally{os.close();}
     boolean verified=false;
-    for(int attempt=0;attempt<2&&!verified;attempt++){
+    for(int attempt=0;attempt<4&&!verified;attempt++){
      try{
-      if(attempt>0)Thread.sleep(800);
+      if(attempt>0)Thread.sleep(900L*attempt);
       String back=readUri(c,file);
       Parsed parsed=validate(back);
       verified=sha256(parsed.root.getJSONObject("data").toString())
@@ -424,10 +435,15 @@ public class BackupManager {
      }catch(Exception ignored){}
     }
     if(!verified){
-     if(previousGood!=null){try{writeUri(c,file,previousGood);}catch(Exception ignored){}}
+     try{DocumentsContract.deleteDocument(c.getContentResolver(),file);}catch(Exception ignored){}
      p.edit().putString("backup_last_status","verify_failed").apply();
      return false;
     }
+    // prune: keep newest two, only after verified write
+    try{java.util.List<Object[]> files=listBackupFiles(c,tree);int kept=0;
+     for(Object[] f:files){kept++;
+      if(kept>2)try{DocumentsContract.deleteDocument(c.getContentResolver(),(Uri)f[1]);}catch(Exception ignored){}}
+    }catch(Exception ignored){}
     long now=System.currentTimeMillis();
     p.edit().putLong("backup_last_ok",now).putLong("auto_backup_last",now)
      .putString("backup_last_status","ok").putBoolean("backup_permission_lost",false).apply();
@@ -437,11 +453,7 @@ public class BackupManager {
      .putString("backup_last_status","permission").apply();
     return false;
    }catch(Exception e){
-    // A failure mid-write may have truncated the file: put the previous
-    // good backup back so restore never sees a half-written file.
-    if(file!=null&&previousGood!=null){
-     try{writeUri(c,file,previousGood);}catch(Exception ignored){}
-    }
+    // Previous good backups are untouched (new file per backup).
     p.edit().putString("backup_last_status","failed").apply();
     return false;
    }
