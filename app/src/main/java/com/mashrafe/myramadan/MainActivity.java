@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="8.2";
+ static final String VERSION="8.3";
  String screen="home"; int seerahIdx=0,pillarIdx=0; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -19,7 +19,7 @@ public class MainActivity extends Activity implements SensorEventListener{
  Handler H=new Handler(Looper.getMainLooper()); Runnable ticker;
  MediaPlayer player; int duaAudioIdx=-1; java.util.List<String> audioQueue=new ArrayList<>();
  SeekBar audioSeek; TextView audioTime,audioState; View audioPlayIcon; boolean audioPrepared=false,audioSeeking=false; String audioLabel=""; Runnable audioTicker;
- int audioSurah=0; boolean audioFromPlaylist=false; android.media.session.MediaSession mediaSession;
+ int audioSurah=0; boolean audioFromPlaylist=false; int seerahAudioIdx=-1,curSeerahAudio=0; android.media.session.MediaSession mediaSession;
  android.media.audiofx.Equalizer equalizer; Runnable sleepRunnable; int sleepMinutes=0;
  WaveView waveView; TextView ayahNowTxt; ProgressBar audioLoading; int juzFilter=0;
  View audioLoadingBox; TextView audioLoadingTxt;
@@ -168,6 +168,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   root=new FrameLayout(this);root.setBackgroundColor(BG);setContentView(root);
   int openSurah=getIntent()!=null?getIntent().getIntExtra("open_player_surah",0):0;
   if(openSurah>=1&&openSurah<=114){curSurah=openSurah;screen="player";}
+  int openSeerah=getIntent()!=null?getIntent().getIntExtra("open_seerah_audio",-1):-1;
+  if(openSeerah>=0&&openSeerah<Seerah.AUDIO.length){curSeerahAudio=openSeerah;screen="seerahplayer";}
   if(Build.VERSION.SDK_INT>=33)getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,this::onBackPressed);
   sm=(SensorManager)getSystemService(SENSOR_SERVICE);
@@ -177,7 +179,9 @@ public class MainActivity extends Activity implements SensorEventListener{
  }
  @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);
   int openSurah=i!=null?i.getIntExtra("open_player_surah",0):0;
-  if(openSurah>=1&&openSurah<=114&&!splashActive){curSurah=openSurah;show("player",true);}}
+  if(openSurah>=1&&openSurah<=114&&!splashActive){curSurah=openSurah;show("player",true);return;}
+  int openSeerah=i!=null?i.getIntExtra("open_seerah_audio",-1):-1;
+  if(openSeerah>=0&&openSeerah<Seerah.AUDIO.length&&!splashActive)openSeerahPlayer(openSeerah);}
  void sensorForScreen(){
   // Compass sensor only while the Qibla page is open — everywhere else
   // it just burns battery and CPU on every page.
@@ -575,7 +579,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   GradientDrawable shellBg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
    dark?new int[]{0xFF07271D,0xFF041A13,0xFF03130E}:new int[]{0xFFFFF8EA,0xFFF6F1E6,0xFFEEF2E2});
   shell.setBackground(shellBg);
-  boolean fullPlayer=scr.equals("player");
+  boolean fullPlayer=scr.equals("player")||scr.equals("seerahplayer");
   if(!fullPlayer)shell.addView(header(scr));
   scroll=new ScrollView(this);scroll.setFillViewport(true);
   page=col();page.setPadding(0,dp(2),0,dp(36));scroll.setClipToPadding(false);
@@ -591,6 +595,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    case "hadith":pageHadith();break;
    case "surah":pageSurah();break;
    case "player":pagePlayer();break;
+   case "seerahplayer":pageSeerahPlayer();break;
    case "dua":pageDua();break;
    case "qibla":pageQibla();break;
    case "notifications":pageNotifications();break;
@@ -1756,15 +1761,16 @@ public class MainActivity extends Activity implements SensorEventListener{
   else if(audioPrepared&&!audioPlaying())toggleSurahAudio(surahs.get(n-1));
  }
  class PlayerArtView extends View{Surah s;float frac=0;boolean playing=false;int maxDp=312;
-  Bitmap artCache=null;String artCacheKey="";
+  Bitmap artCache=null;String artCacheKey="";String artTitle=null,artSub=null;
   PlayerArtView(Surah s){super(MainActivity.this);this.s=s;}
+  PlayerArtView(String title,String sub){super(MainActivity.this);artTitle=title;artSub=sub;}
   protected void onMeasure(int w,int h){
    int sw=getResources().getDisplayMetrics().widthPixels;
    int size=Math.min(dp(maxDp),sw-dp(32));setMeasuredDimension(size,size);}
   protected void onDraw(Canvas cv){
    // Static artwork is rendered once to a bitmap; each 500ms tick only
    // blits it and redraws the thin progress arc — no pattern repaint.
-   String key=getWidth()+"x"+getHeight()+playerThemeId()+dark+s.n;
+   String key=getWidth()+"x"+getHeight()+playerThemeId()+dark+(s!=null?s.n:artTitle);
    if(artCache==null||!key.equals(artCacheKey)){
     artCache=Bitmap.createBitmap(Math.max(1,getWidth()),Math.max(1,getHeight()),Bitmap.Config.ARGB_8888);
     drawArt(new Canvas(artCache));artCacheKey=key;}
@@ -1833,9 +1839,9 @@ public class MainActivity extends Activity implements SensorEventListener{
    tp.setTextAlign(Paint.Align.CENTER);
    if(ARAB!=null)tp.setTypeface(ARAB);
    tp.setTextSize(Math.max(dp(26),Math.min(dp(40),(int)(ir*0.30f))));
-   cv.drawText(s.ar,cx,cy-ir*0.02f,tp);
+   cv.drawText(s!=null?s.ar:artTitle,cx,cy-ir*0.02f,tp);
    tp.setColor(th[3]);if(SEMIB!=null)tp.setTypeface(SEMIB);tp.setTextSize(Math.max(dp(12),Math.min(dp(14),(int)(ir*0.105f))));
-   cv.drawText(L("সূরা ","Surah ")+num(s.n)+" • "+num(s.ayahs)+L(" আয়াত"," ayahs"),cx,cy+ir*0.16f,tp);
+   cv.drawText(s!=null?L("সূরা ","Surah ")+num(s.n)+" • "+num(s.ayahs)+L(" আয়াত"," ayahs"):artSub,cx,cy+ir*0.16f,tp);
    cv.restore();}}
  void pagePlayer(){
   // Whole player on ONE page: no scroll needed. Artwork shrinks to the
@@ -2135,7 +2141,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    return;}
   String rec=P.getString("reciter","ar.alafasy");
   if(!rec.equals("ar.alafasy")&&!rec.equals("ar.abdulbasitmurattal"))rec="ar.alafasy";
-  audioSurah=s.n;pushRecent(s.n);
+  audioSurah=s.n;seerahAudioIdx=-1;pushRecent(s.n);
   File cache=downloadFile(rec,s.n);
   if(cache.exists()&&cache.length()>10000)playUrl(cache.getAbsolutePath(),"সূরা "+Data.SURAH_BN[s.n-1]);
   else playUrl("https://cdn.islamic.network/quran/audio-surah/128/"+rec+"/"+s.n+".mp3","সূরা "+Data.SURAH_BN[s.n-1]);
@@ -2160,8 +2166,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   audioLoadingBox=box;syncAudioLoading();return box;}
  void syncAudioLoading(){
   boolean show=audioLoadingWanted&&!audioPrepared;
-  if(audioLoadingTxt!=null)audioLoadingTxt.setText(
-   L("তিলাওয়াত load হচ্ছে…","Loading recitation…")
+  audioLoadingTxt.setText(
+   (seerahAudioIdx>=0?L("Lecture load হচ্ছে…","Loading lecture…"):L("তিলাওয়াত load হচ্ছে…","Loading recitation…"))
    +(audioBufferPct>=0?"  "+num(audioBufferPct)+"%":""));
   if(audioLoadingBox==null)return;
   if(show&&audioLoadingBox.getVisibility()!=View.VISIBLE){
@@ -2200,6 +2206,8 @@ public class MainActivity extends Activity implements SensorEventListener{
      if(pos/5000!=(pos-500)/5000){
       if(audioSurah>0&&pos>3000&&P.getBoolean("audio_resume_enabled",true))
        P.edit().putInt("audio_pos_"+audioSurah,pos).apply();
+      if(seerahAudioIdx>=0&&pos>3000&&P.getBoolean("audio_resume_enabled",true))
+       P.edit().putInt("seerah_pos_"+seerahAudioIdx,pos).apply();
       updateMediaSession();}
     }}catch(Exception ignored){}
    if(player!=null)H.postDelayed(this,500);}};
@@ -2221,7 +2229,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    if(d>0)return fmtMs(player.getCurrentPosition())+" / "+fmtMs(d);}}catch(Exception ignored){}
   return audioPlaying()?L("চলছে…","Playing…"):L("Pause করা আছে","Paused");}
  View miniPlayer(String scr){
-  if(player==null||scr.equals("surah")||scr.equals("player"))return null;
+  if(player==null||scr.equals("surah")||scr.equals("player")||scr.equals("seerahplayer"))return null;
   LinearLayout m=row();m.setBackground(round(dark?0xFF0B3527:0xFFE9EFE0,22,GOLD));
   m.setElevation(dp(6));m.setPadding(dp(14),dp(8),dp(8),dp(8));
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
@@ -2232,36 +2240,39 @@ public class MainActivity extends Activity implements SensorEventListener{
    LinearLayout.LayoutParams splp=new LinearLayout.LayoutParams(dp(20),dp(20));
    splp.setMargins(0,0,dp(10),0);sp.setLayoutParams(splp);m.addView(sp);}
   LinearLayout t=col();
-  t.addView(tv(audioLabel.isEmpty()?L("তিলাওয়াত","Recitation"):audioLabel,14.5f,TX,true));
-  miniTimeTxt=tv(loading?L("তিলাওয়াত load হচ্ছে…","Loading recitation…")
+  TextView miniTitle=tv(audioLabel.isEmpty()?L("তিলাওয়াত","Recitation"):audioLabel,14.5f,TX,true);
+  miniTitle.setMaxLines(1);miniTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);t.addView(miniTitle);
+  miniTimeTxt=tv(loading?(seerahAudioIdx>=0?L("Lecture load হচ্ছে…","Loading lecture…"):L("তিলাওয়াত load হচ্ছে…","Loading recitation…"))
     +(audioBufferPct>=0?"  "+num(audioBufferPct)+"%":"")
    :miniTimeText(),12,MUT,false);
   miniTimeTxt.setSingleLine(true);
   t.addView(miniTimeTxt);
   m.addView(t,new LinearLayout.LayoutParams(0,-2,1));
-  if(audioSurah>1){Button pv=btn("⏮",false);
+  if(audioSurah>1||seerahAudioIdx>0){Button pv=btn("⏮",false);
    pv.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(52)));
-   pv.setContentDescription(L("আগের সূরা","Previous surah"));
-   pv.setOnClickListener(v->playSurahByNumber(audioSurah-1,audioFromPlaylist));
+   pv.setContentDescription(seerahAudioIdx>=0?L("আগের lecture","Previous lecture"):L("আগের সূরা","Previous surah"));
+   pv.setOnClickListener(v->{if(seerahAudioIdx>=0)playSeerahByIndex(seerahAudioIdx-1);
+    else playSurahByNumber(audioSurah-1,audioFromPlaylist);});
    m.addView(pv);}
   Button pp=btn(loading?"…":audioPlaying()?"❚❚":"▶",true);
   pp.setLayoutParams(new LinearLayout.LayoutParams(dp(54),dp(52)));
   pp.setOnClickListener(v->{toggleCurrentAudio();show(screen,false,true);});
   m.addView(pp);
-  if(audioSurah>0&&audioSurah<114){Button nx=btn("⏭",false);
+  if((audioSurah>0&&audioSurah<114)||(seerahAudioIdx>=0&&seerahAudioIdx<Seerah.AUDIO.length-1)){Button nx=btn("⏭",false);
    nx.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(52)));
-   nx.setContentDescription(L("পরের সূরা","Next surah"));
-   nx.setOnClickListener(v->playSurahByNumber(audioSurah+1,audioFromPlaylist));
+   nx.setContentDescription(seerahAudioIdx>=0?L("পরের lecture","Next lecture"):L("পরের সূরা","Next surah"));
+   nx.setOnClickListener(v->{if(seerahAudioIdx>=0)playSeerahByIndex(seerahAudioIdx+1);
+    else playSurahByNumber(audioSurah+1,audioFromPlaylist);});
    m.addView(nx);}
   Button close=btn("✕",false);close.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(52)));
   close.setOnClickListener(v->{stopAudio();show(screen,false,true);});
   m.addView(close);
-  View.OnClickListener openFull=v->{if(audioSurah>0)openPlayer(audioSurah,audioFromPlaylist);};
+  View.OnClickListener openFull=v->{if(seerahAudioIdx>=0)openSeerahPlayer(seerahAudioIdx);else if(audioSurah>0)openPlayer(audioSurah,audioFromPlaylist);};
   clickTree(t,openFull);m.setOnClickListener(openFull);
   return m;}
  void toggleCurrentAudio(){
   if(player!=null&&!audioPrepared){stopAudio();
-   if(screen.equals("player")||screen.equals("surah"))show(screen,false,true);return;}
+   if(screen.equals("player")||screen.equals("surah")||screen.equals("seerahplayer"))show(screen,false,true);return;}
   if(player==null||!audioPrepared)return;
   try{if(player.isPlaying()){player.pause();setAudioUi("▶","Pause করা আছে");}
    else{player.start();setAudioUi("❚❚","তিলাওয়াত চলছে…");}
@@ -2306,15 +2317,18 @@ public class MainActivity extends Activity implements SensorEventListener{
     mediaSession=new android.media.session.MediaSession(this,"MyRamadanAudio");
     mediaSession.setCallback(new android.media.session.MediaSession.Callback(){
      public void onPlay(){if(player!=null&&audioPrepared&&!player.isPlaying()){
-       player.start();setAudioUi("❚❚",reciterName()+" • "+L("তিলাওয়াত চলছে…","Playing…"));
+       player.start();setAudioUi("❚❚",audioArtist()+" • "+L("চলছে…","Playing…"));
        updateMediaSession();showAudioNotification();}}
      public void onPause(){if(player!=null&&audioPrepared&&player.isPlaying()){
        player.pause();setAudioUi("▶",L("Pause করা আছে","Paused"));
        updateMediaSession();showAudioNotification();}}
-     public void onStop(){stopAudio();if(screen.equals("player")||screen.equals("surah"))show(screen,false,true);}
-     public void onSkipToNext(){if(audioSurah>0&&audioSurah<114)playSurahByNumber(audioSurah+1,audioFromPlaylist);}
+     public void onStop(){stopAudio();if(screen.equals("player")||screen.equals("surah")||screen.equals("seerahplayer"))show(screen,false,true);}
+     public void onSkipToNext(){
+      if(seerahAudioIdx>=0&&seerahAudioIdx<Seerah.AUDIO.length-1)playSeerahByIndex(seerahAudioIdx+1);
+      else if(audioSurah>0&&audioSurah<114)playSurahByNumber(audioSurah+1,audioFromPlaylist);}
      public void onSkipToPrevious(){
       if(player!=null&&audioPrepared&&player.getCurrentPosition()>3000){player.seekTo(0);updateMediaSession();}
+      else if(seerahAudioIdx>0)playSeerahByIndex(seerahAudioIdx-1);
       else if(audioSurah>1)playSurahByNumber(audioSurah-1,audioFromPlaylist);}
      public void onFastForward(){seekAudio(10000);}
      public void onRewind(){seekAudio(-10000);}
@@ -2354,7 +2368,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   try{android.media.MediaMetadata.Builder mb=new android.media.MediaMetadata.Builder()
     .putString(android.media.MediaMetadata.METADATA_KEY_TITLE,
       audioLabel.isEmpty()?L("তিলাওয়াত","Recitation"):audioLabel)
-    .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST,reciterName())
+    .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST,audioArtist())
     .putString(android.media.MediaMetadata.METADATA_KEY_ALBUM,"My Ramadan")
     .putBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART,playerArtworkBitmap())
     .putBitmap(android.media.MediaMetadata.METADATA_KEY_ART,playerArtworkBitmap());
@@ -2386,8 +2400,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   new Thread(()->{try{java.net.InetAddress.getAllByName("cdn.islamic.network");}
    catch(Exception e){audioHostWarmed=false;}}).start();}
  void playUrl(String url,String label){
-  int keepSurah=audioSurah;boolean keepPl=audioFromPlaylist;
-  stopAudio();audioSurah=keepSurah;audioFromPlaylist=keepPl;
+  int keepSurah=audioSurah;boolean keepPl=audioFromPlaylist;int keepSeerah=seerahAudioIdx;
+  stopAudio();audioSurah=keepSurah;audioFromPlaylist=keepPl;seerahAudioIdx=keepSeerah;
   audioLabel=label;audioPrepared=false;
   audioLoadingWanted=true;audioBufferPct=-1;
   setAudioUi("…  Load হচ্ছে",L("Online audio load হচ্ছে…","Loading online audio…"));
@@ -2415,6 +2429,15 @@ public class MainActivity extends Activity implements SensorEventListener{
     try{mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(P.getFloat("audio_speed",1f)));}catch(Exception e){}
     applyVolume();applyEqualizer();
     // resume last position / time bookmark
+    if(seerahAudioIdx>=0)try{int resume=P.getInt("seerah_resume_"+seerahAudioIdx,0);
+     if(resume<=0&&P.getBoolean("audio_resume_enabled",true))
+      resume=P.getInt("seerah_pos_"+seerahAudioIdx,0);
+     if(!P.getBoolean("audio_resume_enabled",true))
+      P.edit().remove("seerah_pos_"+seerahAudioIdx).apply();
+     P.edit().remove("seerah_resume_"+seerahAudioIdx).apply();
+     int d0=mp.getDuration();
+     if(resume>5000&&d0>0&&resume<d0-10000){mp.seekTo(resume);
+      toast(L("আগের জায়গা থেকে চলছে: ","Resuming from ")+fmtMs(resume));}}catch(Exception ignored){}
     if(audioSurah>0)try{int resume=P.getInt("audio_resume_"+audioSurah,0);
      // explicit time-bookmark jump always works; automatic resume
      // only when the user kept it on in Settings
@@ -2438,6 +2461,18 @@ public class MainActivity extends Activity implements SensorEventListener{
      java.util.List<String> rest=new ArrayList<>(audioQueue);
      playUrl(nx,audioLabel);duaAudioIdx=keep;audioQueue.clear();audioQueue.addAll(rest);return;}
     duaAudioIdx=-1;
+    if(seerahAudioIdx>=0){int done=seerahAudioIdx;
+     P.edit().remove("seerah_pos_"+done).apply();
+     if(P.getBoolean("audio_shuffle",false)){
+      int nx=done;while(Seerah.AUDIO.length>1&&nx==done)nx=new java.util.Random().nextInt(Seerah.AUDIO.length);
+      playSeerahByIndex(nx);return;}
+     if(P.getBoolean("seerah_autonext",true)&&done<Seerah.AUDIO.length-1){
+      playSeerahByIndex(done+1);return;}
+     setAudioUi("▶",L("Lecture শেষ","Lecture finished"));
+     if(audioSeek!=null)audioSeek.setProgress(1000);
+     updateMediaSession();cancelAudioNotification();
+     if(screen.equals("seerahplayer"))show("seerahplayer",false,true);
+     return;}
     if(audioSurah>0)P.edit().remove("audio_pos_"+audioSurah).apply();
     // shuffle / playlist / auto-next
     if(audioSurah>0&&surahs!=null){
@@ -2483,6 +2518,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    Intent open=new Intent(this,MainActivity.class);
    open.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
    if(audioSurah>0)open.putExtra("open_player_surah",audioSurah);
+   if(seerahAudioIdx>=0)open.putExtra("open_seerah_audio",seerahAudioIdx);
    PendingIntent pi=PendingIntent.getActivity(this,71,open,
     PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
    java.util.function.Function<String,PendingIntent> act=(a)->{
@@ -2491,12 +2527,12 @@ public class MainActivity extends Activity implements SensorEventListener{
      PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);};
    boolean playing=audioPlaying();
    String stateTxt=!audioPrepared?L("Load হচ্ছে…","Loading…")
-     :playing?L("তিলাওয়াত চলছে","Playing"):L("Pause করা আছে","Paused");
+     :playing?(seerahAudioIdx>=0?L("Lecture চলছে","Playing"):L("তিলাওয়াত চলছে","Playing")):L("Pause করা আছে","Paused");
    Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,"audio"):new Notification.Builder(this);
    b.setSmallIcon(android.R.drawable.ic_media_play)
     .setLargeIcon(playerArtworkBitmap())
     .setContentTitle(audioLabel.isEmpty()?L("তিলাওয়াত","Recitation"):audioLabel)
-    .setContentText(reciterName()+" • "+stateTxt)
+    .setContentText(audioArtist()+" • "+stateTxt)
     .setSubText("My Ramadan")
     .setContentIntent(pi)
     .setDeleteIntent(act.apply("com.mashrafe.myramadan.STOP_AUDIO"))
@@ -2506,14 +2542,14 @@ public class MainActivity extends Activity implements SensorEventListener{
     .setVisibility(Notification.VISIBILITY_PUBLIC)
     .addAction(new Notification.Action.Builder(
       android.graphics.drawable.Icon.createWithResource(this,android.R.drawable.ic_media_previous),
-      L("আগের সূরা","Previous"),act.apply("com.mashrafe.myramadan.PREV_AUDIO")).build())
+      seerahAudioIdx>=0?L("আগের lecture","Previous"):L("আগের সূরা","Previous"),act.apply("com.mashrafe.myramadan.PREV_AUDIO")).build())
     .addAction(new Notification.Action.Builder(
       android.graphics.drawable.Icon.createWithResource(this,
         playing?android.R.drawable.ic_media_pause:android.R.drawable.ic_media_play),
       playing?"Pause":"Play",act.apply("com.mashrafe.myramadan.PAUSE_AUDIO")).build())
     .addAction(new Notification.Action.Builder(
       android.graphics.drawable.Icon.createWithResource(this,android.R.drawable.ic_media_next),
-      L("পরের সূরা","Next"),act.apply("com.mashrafe.myramadan.NEXT_AUDIO")).build())
+      seerahAudioIdx>=0?L("পরের lecture","Next"):L("পরের সূরা","Next"),act.apply("com.mashrafe.myramadan.NEXT_AUDIO")).build())
     .addAction(new Notification.Action.Builder(
       android.graphics.drawable.Icon.createWithResource(this,android.R.drawable.ic_menu_close_clear_cancel),
       L("বন্ধ","Stop"),act.apply("com.mashrafe.myramadan.STOP_AUDIO")).build());
@@ -2529,7 +2565,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   if(audioTicker!=null)H.removeCallbacks(audioTicker);
   if(player!=null){try{player.stop();}catch(Exception e){}
    try{player.release();}catch(Exception e){}player=null;}
-  audioPrepared=false;duaAudioIdx=-1;audioQueue.clear();audioSurah=0;audioFromPlaylist=false;
+  audioPrepared=false;duaAudioIdx=-1;audioQueue.clear();audioSurah=0;audioFromPlaylist=false;seerahAudioIdx=-1;
   audioLoadingWanted=false;audioBufferPct=-1;syncAudioLoading();
   if(mediaSession!=null)try{mediaSession.setActive(false);}catch(Exception ignored){}}
  File downloadDir(){File d=new File(getFilesDir(),"downloads");if(!d.exists())d.mkdirs();return d;}
@@ -2597,7 +2633,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    }catch(Exception e){stopAudio();toast(L("Audio চলেনি — আবার চাপুন","Audio failed — tap again"));}
    return;}
   String[] urls=url.split(",");
-  audioSurah=0;playUrl(urls[0],title); // playUrl->stopAudio clears queue/idx, set after
+  audioSurah=0;seerahAudioIdx=-1;playUrl(urls[0],title); // playUrl->stopAudio clears queue/idx, set after
   duaAudioIdx=idx;
   audioQueue.clear();for(int i=1;i<urls.length;i++)audioQueue.add(urls[i]);
   toast(L("Online তিলাওয়াত চলছে… আবার চাপলে Pause","Online recitation playing… tap again to pause"));
@@ -3111,6 +3147,344 @@ public class MainActivity extends Activity implements SensorEventListener{
   page.addView(menu);
  }
 
+ // ---------- SEERAH LECTURE PLAYER (same system as the Quran player) ----------
+ String audioArtist(){return seerahAudioIdx>=0
+  ?L("শাইখ সাইফুদ্দিন বেলাল মাদানি","Sheikh Saifuddin Belal Madani"):reciterName();}
+ File seerahFile(int idx){return new File(downloadDir(),"seerah_"+idx+".mp3");}
+ boolean isSeerahDownloaded(int idx){File f=seerahFile(idx);return f.exists()&&f.length()>10000;}
+ void openSeerahPlayer(int idx){
+  if(idx<0||idx>=Seerah.AUDIO.length)return;
+  curSeerahAudio=idx;
+  boolean same=player!=null&&seerahAudioIdx==idx;
+  show("seerahplayer",true);
+  if(!same)toggleSeerahAudio(idx);
+  else if(audioPrepared&&!audioPlaying())toggleSeerahAudio(idx);
+ }
+ void playSeerahByIndex(int idx){
+  if(idx<0||idx>=Seerah.AUDIO.length)return;
+  curSeerahAudio=idx;
+  if(screen.equals("seerahplayer"))show("seerahplayer",false,true);
+  toggleSeerahAudio(idx);
+  if(!screen.equals("seerahplayer"))show(screen,false,true);
+ }
+ void toggleSeerahAudio(int idx){
+  if(idx<0||idx>=Seerah.AUDIO.length)return;
+  if(player!=null&&seerahAudioIdx!=idx)stopAudio();
+  if(player!=null&&seerahAudioIdx==idx&&!audioPrepared){toast(L("Lecture load হচ্ছে…","Loading lecture…"));return;}
+  if(player!=null&&seerahAudioIdx==idx&&audioPrepared){
+   try{
+    if(player.isPlaying()){player.pause();setAudioUi("▶",L("Pause করা আছে","Paused"));}
+    else{player.start();setAudioUi("❚❚",audioArtist()+" • "+L("চলছে…","Playing…"));}
+    updateMediaSession();showAudioNotification();
+    if(screen.equals("seerahplayer")||screen.equals("seerah"))show(screen,false,true);
+   }catch(Exception e){stopAudio();
+    setAudioUi("▶",L("Audio চলেনি — আবার Play চাপুন","Audio failed — tap Play to retry"));
+    if(screen.equals("seerahplayer"))show("seerahplayer",false,true);}
+   return;}
+  audioSurah=0;audioFromPlaylist=false;seerahAudioIdx=idx;curSeerahAudio=idx;
+  File cache=seerahFile(idx);
+  if(cache.exists()&&cache.length()>10000)playUrl(cache.getAbsolutePath(),Seerah.AUDIO[idx][0]);
+  else playUrl(Seerah.AUDIO[idx][2],Seerah.AUDIO[idx][0]);
+ }
+ void seerahListDialog(boolean favOnly){
+  LinearLayout box=col();box.setPadding(dp(8),dp(4),dp(8),dp(8));
+  int shown=0;
+  for(int i=0;i<Seerah.AUDIO.length;i++){final int idx=i;
+   if(favOnly&&!P.getBoolean("fav_seerah_"+idx,false))continue;
+   shown++;
+   boolean cur=player!=null&&seerahAudioIdx==idx;
+   LinearLayout r=row();r.setPadding(dp(8),dp(10),dp(8),dp(10));
+   r.addView(iconCircle(cur&&audioPlaying()?"pause":"play",cur?GOLD:CARD2,cur?0xFF1C2A1A:ACC,40));
+   LinearLayout lt=col();lt.setPadding(dp(10),0,dp(6),0);
+   lt.addView(tv(num(idx+1)+". "+Seerah.AUDIO[idx][0],14.5f,TX,true));
+   lt.addView(tv(cur?(audioPlaying()?L("● চলছে","● Playing"):L("Pause করা আছে","Paused"))
+     :isSeerahDownloaded(idx)?L("⬇ Download করা","⬇ Downloaded")
+     :L("শাইখ সাইফুদ্দিন বেলাল মাদানি","Sheikh Saifuddin Belal Madani"),12,MUT,false));
+   r.addView(lt,new LinearLayout.LayoutParams(0,-2,1));
+   if(P.getBoolean("fav_seerah_"+idx,false))r.addView(iconCircle("heart",GOLD,0xFF1C2A1A,30));
+   r.setContentDescription(Seerah.AUDIO[idx][0]);
+   box.addView(r);
+   if(idx<Seerah.AUDIO.length-1)addDivider(box);
+   r.setOnClickListener(v->{if(playerOptionsDlg!=null&&playerOptionsDlg.isShowing())playerOptionsDlg.dismiss();
+    openSeerahPlayer(idx);});
+  }
+  if(shown==0)box.addView(tv(L("এখনো কোনো lecture Favourite করা হয়নি। Player-এর ♥ চাপলেই এখানে আসবে।",
+    "No favourite lectures yet. Tap ♥ in the player to add one."),14,MUT,false));
+  ScrollView sv=new ScrollView(this);sv.addView(box);
+  playerOptionsDlg=dlg().setTitle(favOnly?L("♥ Favourite lecture","♥ Favourite lectures")
+    :L("সব সীরাত lecture","All Seerah lectures")).setView(sv)
+   .setNegativeButton(L("বন্ধ","Close"),null).show();
+ }
+ void downloadSeerah(int idx){
+  File cache=seerahFile(idx);
+  if(cache.exists()&&cache.length()>10000){toast(L("আগেই download করা আছে ✓","Already downloaded ✓"));return;}
+  TextView prog=tv(L("Download হচ্ছে… ০%","Downloading… 0%"),15,TX,true);
+  prog.setPadding(dp(24),dp(16),dp(24),dp(8));
+  ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+  bar.setMax(100);bar.setPadding(dp(24),0,dp(24),dp(16));
+  LinearLayout box=col();box.addView(prog);box.addView(bar);
+  final boolean[] cancelled={false};
+  Dialog dlg=dlg().setTitle(Seerah.AUDIO[idx][0]).setView(box)
+   .setNegativeButton(L("বাতিল","Cancel"),(d,w)->cancelled[0]=true).create();
+  dlg.setCancelable(false);dlg.show();
+  new Thread(()->{File tmp=new File(downloadDir(),"tmp_seerah_"+idx+".mp3");
+   try{HttpURLConnection con=(HttpURLConnection)new URL(Seerah.AUDIO[idx][2]).openConnection();
+    con.setConnectTimeout(15000);con.setReadTimeout(60000);
+    con.setRequestProperty("User-Agent","MyRamadan/"+VERSION+" (Android)");
+    if(con.getResponseCode()!=200)throw new IOException();
+    long total=con.getContentLengthLong(),done=0;
+    InputStream is=con.getInputStream();FileOutputStream os=new FileOutputStream(tmp);
+    byte[] buf=new byte[16384];int n;
+    while((n=is.read(buf))>0){if(cancelled[0]){os.close();is.close();tmp.delete();
+      H.post(()->{try{dlg.dismiss();}catch(Exception ignored){}
+       toast(L("Download বাতিল হয়েছে","Download cancelled"));});return;}
+     os.write(buf,0,n);done+=n;
+     if(total>0){final int pct=(int)(done*100/total);
+      H.post(()->{bar.setProgress(pct);
+       prog.setText(L("Download হচ্ছে… ","Downloading… ")+num(pct)+"%");});}}
+    os.close();is.close();
+    if(tmp.length()<=10000||!tmp.renameTo(cache))throw new IOException();
+    H.post(()->{try{dlg.dismiss();}catch(Exception ignored){}
+     toast(L("Download হয়েছে ✓ এখন offline চলবে","Downloaded ✓ plays offline"));
+     if(screen.equals("seerahplayer")||screen.equals("seerah"))show(screen,false,true);});
+   }catch(Exception e){try{tmp.delete();}catch(Exception ignored){}
+    H.post(()->{try{dlg.dismiss();}catch(Exception ignored){}
+     toast(L("Download হয়নি — internet check করুন","Download failed"));});}}).start();
+ }
+ void reopenSeerahOptions(int idx){
+  if(playerOptionsDlg!=null&&playerOptionsDlg.isShowing())playerOptionsDlg.dismiss();
+  show("seerahplayer",false,true);seerahPlayerOptions(idx);}
+ void seerahPlayerOptions(int idx){
+  LinearLayout box=col();box.setPadding(dp(16),dp(6),dp(16),dp(10));
+  box.addView(heading(L("Speed","Speed"),16,TX));
+  TextView[] speedChips=new TextView[4];float[] speeds={0.75f,1f,1.25f,1.5f};
+  for(int i=0;i<speeds.length;i++){final float sp=speeds[i];
+   speedChips[i]=optChip(sp+"x",P.getFloat("audio_speed",1f)==sp);
+   speedChips[i].setOnClickListener(v->{P.edit().putFloat("audio_speed",sp).apply();
+    if(player!=null&&audioPrepared)try{player.setPlaybackParams(player.getPlaybackParams().setSpeed(sp));}catch(Exception e){}
+    reopenSeerahOptions(idx);});}
+  optRow(box,speedChips);
+  LinearLayout anRow=row();
+  TextView anChip=optChip(L("পরের lecture নিজে চলবে","Auto next lecture"),P.getBoolean("seerah_autonext",true));
+  anChip.setOnClickListener(v->{P.edit().putBoolean("seerah_autonext",!P.getBoolean("seerah_autonext",true)).apply();reopenSeerahOptions(idx);});
+  anRow.addView(anChip,new LinearLayout.LayoutParams(0,-2,1));box.addView(anRow);
+  box.addView(heading(L("Volume","Volume"),16,TX));
+  LinearLayout volRow=row();volRow.addView(iconCircle("volume",CARD2,ACC,40));
+  SeekBar vol=new SeekBar(this);vol.setMax(100);vol.setProgress(P.getInt("audio_volume",100));
+  vol.setProgressTintList(android.content.res.ColorStateList.valueOf(ACC));
+  vol.setThumbTintList(android.content.res.ColorStateList.valueOf(ACC));
+  vol.setPadding(dp(12),dp(8),dp(12),dp(8));
+  vol.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onProgressChanged(SeekBar sb,int pr,boolean user){
+    P.edit().putInt("audio_volume",pr).apply();applyVolume();}
+   public void onStartTrackingTouch(SeekBar sb){}
+   public void onStopTrackingTouch(SeekBar sb){}});
+  volRow.addView(vol,new LinearLayout.LayoutParams(0,-2,1));box.addView(volRow);
+  box.addView(heading("Equalizer",16,TX));
+  String[] eqs={"Normal","Bass","Voice","Treble"};TextView[] eqChips=new TextView[eqs.length];
+  for(int i=0;i<eqs.length;i++){final String eq=eqs[i];
+   eqChips[i]=optChip(eq,eq.equals(P.getString("audio_eq","Normal")));
+   eqChips[i].setOnClickListener(v->{P.edit().putString("audio_eq",eq).apply();applyEqualizer();reopenSeerahOptions(idx);});}
+  optRow(box,eqChips);
+  box.addView(heading(L("Sleep timer","Sleep timer"),16,TX));
+  int[] sleepMins={0,5,10,15,30,60};
+  for(int base=0;base<sleepMins.length;base+=3){
+   TextView[] rowChips=new TextView[3];
+   for(int i=0;i<3;i++){final int mm=sleepMins[base+i];
+    rowChips[i]=optChip(mm==0?L("বন্ধ","Off"):num(mm)+" "+L("মিনিট","min"),sleepMinutes==mm);
+    rowChips[i].setOnClickListener(v->{setSleepTimer(mm);reopenSeerahOptions(idx);});}
+   optRow(box,rowChips);}
+  box.addView(heading(L("সময় bookmark","Time bookmark"),16,TX));
+  int bmMs=P.getInt("seerah_bm_"+idx,0);
+  LinearLayout bmRow=row();
+  Button bmSave=btn(L("সময় bookmark","Bookmark time"),false);
+  bmSave.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,14);
+  bmSave.setPadding(dp(8),dp(10),dp(8),dp(10));bmSave.setSingleLine(true);
+  bmSave.setOnClickListener(v->{if(player!=null&&audioPrepared&&seerahAudioIdx==idx){
+    P.edit().putInt("seerah_bm_"+idx,player.getCurrentPosition()).apply();
+    toast(L("সময় bookmark হয়েছে ✓","Time bookmarked ✓"));reopenSeerahOptions(idx);}
+   else toast(L("আগে lecture চালান","Play the lecture first"));});
+  bmRow.addView(bmSave,new LinearLayout.LayoutParams(0,-2,1));
+  if(bmMs>0){Button bmGo=btn("▶ "+fmtMs(bmMs),false);
+   bmGo.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,14);
+   bmGo.setPadding(dp(8),dp(10),dp(8),dp(10));bmGo.setSingleLine(true);
+   bmGo.setOnClickListener(v->{if(player!=null&&audioPrepared&&seerahAudioIdx==idx)player.seekTo(bmMs);
+    else{P.edit().putInt("seerah_resume_"+idx,bmMs).apply();
+     if(playerOptionsDlg!=null&&playerOptionsDlg.isShowing())playerOptionsDlg.dismiss();
+     openSeerahPlayer(idx);}});
+   bmRow.addView(bmGo,new LinearLayout.LayoutParams(0,-2,0.8f));}
+  box.addView(bmRow);
+  ScrollView sv=new ScrollView(this);sv.setFillViewport(true);sv.addView(box);
+  playerOptionsDlg=dlg().setTitle(L("Player option","Player options")).setView(sv)
+   .setNegativeButton(L("বন্ধ","Close"),null).show();
+  if(playerOptionsDlg.getWindow()!=null){
+   int w=Math.min(getResources().getDisplayMetrics().widthPixels-dp(24),dp(440));
+   playerOptionsDlg.getWindow().setLayout(w,-2);}}
+ void pageSeerahPlayer(){
+  // Same one-page layout as the Quran player: artwork, title, seek,
+  // transport, -10/speed/+10, then four clear actions. Nothing extra.
+  float dens=getResources().getDisplayMetrics().density;
+  float widthDp=getResources().getDisplayMetrics().widthPixels/dens;
+  float heightDp=getResources().getDisplayMetrics().heightPixels/dens;
+  boolean compact=heightDp<860;
+  int[] th=playerThemeColors();int pAccent=th[3],pCard=th[4],pTx=th[5],pMut=th[6];
+  GradientDrawable pbg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+   new int[]{th[0],th[1],th[2]});page.setBackground(pbg);
+  page.setPadding(dp(16),dp(6),dp(16),dp(16));
+  final int idx=Math.max(0,Math.min(Seerah.AUDIO.length-1,curSeerahAudio));
+  String[] a=Seerah.AUDIO[idx];
+  LinearLayout top=row();
+  LinearLayout bk=iconCircle("back",pCard,pAccent,42);bk.setContentDescription(L("পেছনে","Back"));
+  bk.setOnClickListener(v->onBackPressed());top.addView(bk);
+  TextView lab=tv(L("সীরাত lecture","Seerah lecture"),13,pAccent,true);lab.setGravity(Gravity.CENTER);
+  lab.setLetterSpacing(0.14f);top.addView(lab,new LinearLayout.LayoutParams(0,-2,1));
+  LinearLayout opt=iconCircle("gear",pCard,pAccent,42);
+  opt.setContentDescription(L("Player option","Player options"));
+  opt.setOnClickListener(v->seerahPlayerOptions(idx));top.addView(opt);
+  page.addView(top);
+  boolean roomy=heightDp>=780;
+  int playSize=roomy?92:84;
+  int artDp=(int)Math.max(196,Math.min(340,Math.min(widthDp-36,heightDp-(compact?512:490))));
+  FrameLayout artWrap=new FrameLayout(this);
+  LinearLayout.LayoutParams awlp=new LinearLayout.LayoutParams(dp(artDp),dp(artDp));
+  awlp.gravity=Gravity.CENTER_HORIZONTAL;awlp.setMargins(0,dp(roomy?14:compact?6:12),0,dp(4));
+  artWrap.setLayoutParams(awlp);
+  playerArt=new PlayerArtView(L("সীরাত","Seerah"),
+   L("Lecture ","Lecture ")+num(idx+1)+" / "+num(Seerah.AUDIO.length));
+  playerArt.maxDp=artDp;
+  artWrap.addView(playerArt,new FrameLayout.LayoutParams(-1,-1));
+  LinearLayout loadPill=audioLoadingPill(pAccent,pCard,pTx);
+  FrameLayout.LayoutParams llp=new FrameLayout.LayoutParams(-2,-2);
+  llp.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;
+  llp.setMargins(dp(12),0,dp(12),dp(16));
+  loadPill.setLayoutParams(llp);artWrap.addView(loadPill);
+  page.addView(artWrap);
+  LinearLayout tr=row();tr.setPadding(0,dp(roomy?10:compact?2:6),0,0);
+  LinearLayout slp=iconCircle("clock",sleepMinutes>0?pAccent:pCard,sleepMinutes>0?0xFF1C2A1A:pMut,46);
+  slp.setContentDescription(L("Sleep timer","Sleep timer"));
+  slp.setOnClickListener(v->{pickSleepTimerSeerah(idx);});tr.addView(slp);
+  LinearLayout tc=col();tc.setPadding(dp(8),0,dp(8),0);
+  TextView ttl=heading(a[0],roomy?21:19,pTx);ttl.setGravity(Gravity.CENTER);
+  ttl.setMaxLines(2);tc.addView(ttl);
+  audioState=tv(L("শাইখ সাইফুদ্দিন বেলাল মাদানি","Sheikh Saifuddin Belal Madani"),13,pMut,false);
+  audioState.setGravity(Gravity.CENTER);audioState.setMaxLines(1);
+  audioState.setEllipsize(android.text.TextUtils.TruncateAt.END);tc.addView(audioState);
+  TextView meta=tv(L("Lecture ","Lecture ")+num(idx+1)+" / "+num(Seerah.AUDIO.length)
+   +(isSeerahDownloaded(idx)?" • "+L("⬇ Download করা","⬇ Downloaded"):""),12,pMut,false);
+  meta.setGravity(Gravity.CENTER);meta.setMaxLines(1);tc.addView(meta);
+  tr.addView(tc,new LinearLayout.LayoutParams(0,-2,1));
+  boolean fav=P.getBoolean("fav_seerah_"+idx,false);
+  LinearLayout fv=iconCircle("heart",fav?pAccent:pCard,fav?0xFF1C2A1A:pMut,46);
+  fv.setContentDescription(L("Favourite","Favourite"));
+  fv.setOnClickListener(v->{P.edit().putBoolean("fav_seerah_"+idx,!fav).apply();
+   toast(!fav?L("Favourite list-এ save হয়েছে ♥","Saved to Favourite list ♥")
+             :L("Favourite list থেকে বাদ দেওয়া হয়েছে","Removed from Favourite list"));
+   show("seerahplayer",false,true);});
+  tr.addView(fv);
+  page.addView(tr);
+  audioSeek=new SeekBar(this);audioSeek.setMax(1000);audioSeek.setProgress(0);
+  audioSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(pAccent));
+  audioSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(pAccent));
+  audioSeek.setPadding(dp(12),dp(roomy?16:compact?8:14),dp(12),dp(0));
+  audioSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onProgressChanged(SeekBar sb,int pr,boolean user){
+    if(user&&player!=null&&audioPrepared)try{int d0=player.getDuration();
+     if(d0>0&&audioTimeCur!=null)audioTimeCur.setText(fmtMs((int)((long)d0*pr/1000)));}catch(Exception ignored){}}
+   public void onStartTrackingTouch(SeekBar sb){audioSeeking=true;}
+   public void onStopTrackingTouch(SeekBar sb){audioSeeking=false;
+    if(player!=null&&audioPrepared)try{int d0=player.getDuration();
+     if(d0>0)player.seekTo((int)((long)d0*sb.getProgress()/1000));}catch(Exception ignored){}}});
+  page.addView(audioSeek);
+  LinearLayout trow=row();
+  audioTimeCur=tv("০:০০",13,pMut,true);audioTimeCur.setSingleLine(true);trow.addView(audioTimeCur);
+  ayahNowTxt=tv(L("Lecture ","Lecture ")+num(idx+1)+" / "+num(Seerah.AUDIO.length),12,pAccent,true);
+  ayahNowTxt.setGravity(Gravity.CENTER);ayahNowTxt.setSingleLine(true);
+  trow.addView(ayahNowTxt,new LinearLayout.LayoutParams(0,-2,1));
+  audioTimeDur=tv("০:০০",13,pMut,true);audioTimeDur.setSingleLine(true);trow.addView(audioTimeDur);
+  page.addView(trow);
+  waveView=null;audioTime=null;
+  LinearLayout controls=row();controls.setGravity(Gravity.CENTER);
+  controls.setPadding(0,dp(roomy?14:compact?6:12),0,0);
+  boolean rep=P.getBoolean("audio_repeat",false);
+  LinearLayout rp=iconCircle("repeat",rep?pAccent:pCard,rep?0xFF1C2A1A:pAccent,roomy?52:48);
+  rp.setContentDescription("Repeat");
+  rp.setOnClickListener(v->{boolean nv=!P.getBoolean("audio_repeat",false);
+   P.edit().putBoolean("audio_repeat",nv).apply();
+   if(player!=null)try{player.setLooping(nv);}catch(Exception ignored){}
+   toast(nv?L("Repeat চালু","Repeat on"):L("Repeat বন্ধ","Repeat off"));
+   show("seerahplayer",false,true);});
+  controls.addView(rp);addGapH(controls,6);
+  LinearLayout pv=iconCircle("prev",pCard,pAccent,roomy?56:52);
+  pv.setContentDescription(L("আগের lecture","Previous lecture"));
+  pv.setOnClickListener(v->{if(idx>0)playSeerahByIndex(idx-1);
+   else toast(L("এটাই প্রথম lecture","This is the first lecture"));});
+  controls.addView(pv);addGapH(controls,6);
+  Button play=btn(audioPlaying()&&seerahAudioIdx==idx?"❚❚":"▶",true);
+  play.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,32);
+  play.setPadding(0,0,0,0);play.setMinimumHeight(0);play.setMinimumWidth(0);
+  play.setLayoutParams(new LinearLayout.LayoutParams(dp(playSize),dp(playSize)));
+  play.setBackground(round(pAccent,playSize/2,0));play.setElevation(dp(9));
+  play.setContentDescription(L("Play / Pause","Play / Pause"));
+  audioPlayIcon=play;
+  play.setOnClickListener(v->toggleSeerahAudio(idx));
+  controls.addView(play);addGapH(controls,6);
+  LinearLayout nx=iconCircle("next",pCard,pAccent,roomy?56:52);
+  nx.setContentDescription(L("পরের lecture","Next lecture"));
+  nx.setOnClickListener(v->{if(idx<Seerah.AUDIO.length-1)playSeerahByIndex(idx+1);
+   else toast(L("এটাই শেষ lecture","This is the last lecture"));});
+  controls.addView(nx);addGapH(controls,6);
+  boolean sh=P.getBoolean("audio_shuffle",false);
+  LinearLayout sf=iconCircle("shuffle",sh?pAccent:pCard,sh?0xFF1C2A1A:pAccent,roomy?52:48);
+  sf.setContentDescription("Shuffle");
+  sf.setOnClickListener(v->{boolean nv=!P.getBoolean("audio_shuffle",false);
+   P.edit().putBoolean("audio_shuffle",nv).apply();
+   toast(nv?L("Shuffle চালু","Shuffle on"):L("Shuffle বন্ধ","Shuffle off"));
+   show("seerahplayer",false,true);});
+  controls.addView(sf);
+  page.addView(controls);
+  LinearLayout sub=row();sub.setGravity(Gravity.CENTER);
+  sub.setPadding(0,dp(roomy?12:compact?6:10),0,0);
+  LinearLayout bk10=iconCircle("rewind",pCard,pAccent,roomy?52:48);
+  bk10.setContentDescription(L("১০ সেকেন্ড পিছনে","Back 10 seconds"));
+  bk10.setOnClickListener(v->seekAudio(-10000));sub.addView(bk10);
+  TextView bkLab=tv(L("১০","10"),12,pMut,true);bkLab.setPadding(dp(4),0,0,0);sub.addView(bkLab);
+  float curSp=P.getFloat("audio_speed",1f);
+  TextView spChip=chip((curSp==1f?"1.0":String.valueOf(curSp))+"x",true);
+  spChip.setSingleLine(true);spChip.setPadding(dp(18),dp(9),dp(18),dp(9));
+  spChip.setContentDescription(L("Speed বদলান","Change speed"));
+  spChip.setOnClickListener(v->{float[] speeds={0.75f,1f,1.25f,1.5f};float cur=P.getFloat("audio_speed",1f);
+   float nv=1f;for(int i=0;i<speeds.length;i++)if(speeds[i]==cur)nv=speeds[(i+1)%speeds.length];
+   P.edit().putFloat("audio_speed",nv).apply();
+   if(player!=null&&audioPrepared)try{player.setPlaybackParams(player.getPlaybackParams().setSpeed(nv));}catch(Exception e){}
+   toast("Speed "+nv+"x");show("seerahplayer",false,true);});
+  LinearLayout.LayoutParams spLp=new LinearLayout.LayoutParams(-2,-2);
+  spLp.setMargins(dp(20),0,dp(20),0);spChip.setLayoutParams(spLp);sub.addView(spChip);
+  TextView fwLab=tv(L("১০","10"),12,pMut,true);fwLab.setPadding(0,0,dp(4),0);sub.addView(fwLab);
+  LinearLayout fw10=iconCircle("forward",pCard,pAccent,roomy?52:48);
+  fw10.setContentDescription(L("১০ সেকেন্ড সামনে","Forward 10 seconds"));
+  fw10.setOnClickListener(v->seekAudio(10000));sub.addView(fw10);
+  page.addView(sub);
+  LinearLayout actions=row();actions.setPadding(0,dp(roomy?14:compact?6:12),0,0);
+  actions.addView(playerAction("download","Download",isSeerahDownloaded(idx),pAccent,pCard,pMut,
+   v->downloadSeerah(idx)),new LinearLayout.LayoutParams(0,-2,1));
+  actions.addView(playerAction("list",L("সব lecture","All lectures"),false,pAccent,pCard,pMut,
+   v->seerahListDialog(false)),new LinearLayout.LayoutParams(0,-2,1));
+  actions.addView(playerAction("heart",L("Favourite","Favourite"),fav,pAccent,pCard,pMut,
+   v->seerahListDialog(true)),new LinearLayout.LayoutParams(0,-2,1));
+  actions.addView(playerAction("book",L("জীবনী পড়ুন","Read Seerah"),false,pAccent,pCard,pMut,
+   v->show("seerah",true)),new LinearLayout.LayoutParams(0,-2,1));
+  page.addView(actions);
+  startAudioTicker();
+ }
+ void pickSleepTimerSeerah(int idx){
+  String[] items={L("বন্ধ","Off"),num(5)+" "+L("মিনিট","min"),num(10)+" "+L("মিনিট","min"),
+   num(15)+" "+L("মিনিট","min"),num(30)+" "+L("মিনিট","min"),num(60)+" "+L("মিনিট","min")};
+  int[] mins={0,5,10,15,30,60};
+  dlg().setTitle(L("Sleep timer","Sleep timer"))
+   .setItems(items,(d,w)->{setSleepTimer(mins[w]);
+    if(screen.equals("seerahplayer"))show("seerahplayer",false,true);})
+   .setNegativeButton(L("বন্ধ","Close"),null).show();}
+
  // ---------- SEERAH (Prophet's biography, A-Z by chapter) ----------
  void pageSeerah(){
   hero(L("নবীজি (সা.)-এর জীবনী","Seerah of the Prophet"),
@@ -3119,18 +3493,24 @@ public class MainActivity extends Activity implements SensorEventListener{
   // Real human Bangla lectures (no AI voice) — tap to listen like a surah
   LinearLayout ac=styledCard(dark?0xFF0B3527:0xFFE9EFE0,GOLD);
   ac.addView(heading(L("শুনুন — সীরাত lecture (আসল মানুষের কণ্ঠ)","Listen — Seerah lectures (real human voice)"),17,TX));
-  ac.addView(tv(L("বক্তা: শাইখ সাইফুদ্দিন বেলাল মাদানি। Internet লাগবে। Play চাপলেই সূরার মতো চলবে, mini player-এ pause করা যাবে।",
-   "Speaker: Sheikh Saifuddin Belal Madani. Needs internet. Plays like a surah; pause from the mini player."),12.5f,MUT,false));
-  for(String[] au:Seerah.AUDIO){final String[] a=au;
+  ac.addView(tv(L("বক্তা: শাইখ সাইফুদ্দিন বেলাল মাদানি। যেকোনোটায় tap করলেই সূরার মতো বড় player খুলবে — seek, আগের/পরের, speed, download সব ওখানে।",
+   "Speaker: Sheikh Saifuddin Belal Madani. Tap any lecture for the full player — seek, previous/next, speed and download, just like a surah."),12.5f,MUT,false));
+  for(int i=0;i<Seerah.AUDIO.length;i++){final int idx=i;String[] a=Seerah.AUDIO[i];
+   boolean cur=player!=null&&seerahAudioIdx==idx;
    LinearLayout ar=row();ar.setPadding(dp(2),dp(9),dp(2),dp(9));
-   ar.addView(iconCircle("play",GOLD,0xFF1C2A1A,44));
+   ar.addView(iconCircle(cur&&audioPlaying()?"pause":"play",cur?GOLD:CARD2,cur?0xFF1C2A1A:ACC,44));
    LinearLayout at=col();at.setPadding(dp(12),0,dp(8),0);
-   at.addView(tv(a[0],15,TX,true));at.addView(tv(a[1],12.5f,MUT,false));
+   at.addView(tv(num(idx+1)+". "+a[0],15,TX,true));
+   at.addView(tv(cur?(audioPlaying()?L("● চলছে","● Playing"):L("Pause করা আছে","Paused"))
+    :isSeerahDownloaded(idx)?L("⬇ Download করা — offline চলবে","⬇ Downloaded — plays offline")
+    :L("শাইখ সাইফুদ্দিন বেলাল মাদানি","Sheikh Saifuddin Belal Madani"),12.5f,cur?GOLD:MUT,false));
    ar.addView(at,new LinearLayout.LayoutParams(0,-2,1));
+   if(P.getBoolean("fav_seerah_"+idx,false))ar.addView(iconCircle("heart",GOLD,0xFF1C2A1A,32));
+   ar.addView(iconCircle("chevright",CARD2,ACC,32));
    ar.setContentDescription(a[0]);
-   ar.setOnClickListener(v->{audioSurah=0;audioFromPlaylist=false;playUrl(a[2],a[0]);
-    toast(L("Lecture load হচ্ছে…","Loading lecture…"));});
-   ac.addView(ar);}
+   ar.setOnClickListener(v->openSeerahPlayer(idx));
+   ac.addView(ar);
+   if(idx<Seerah.AUDIO.length-1)addDivider(ac);}
   page.addView(ac);
   // Date-by-date timeline of the major events
   LinearLayout tc=styledCard(CARD,LINE);

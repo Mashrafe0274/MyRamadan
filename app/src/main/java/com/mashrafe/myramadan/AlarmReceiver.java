@@ -25,13 +25,15 @@ public class AlarmReceiver extends BroadcastReceiver{
    try{MainActivity m=MainActivity.instance;
     if(m!=null){
      if(action.endsWith("STOP_AUDIO")){m.stopAudio();
-      if(m.screen.equals("player")||m.screen.equals("surah"))m.show(m.screen,false,true);}
+      if(m.screen.equals("player")||m.screen.equals("surah")||m.screen.equals("seerahplayer"))m.show(m.screen,false,true);}
      else if(action.endsWith("PAUSE_AUDIO"))m.toggleCurrentAudio();
-     else if(action.endsWith("NEXT_AUDIO")&&m.audioSurah>0&&m.audioSurah<114)
-      m.playSurahByNumber(m.audioSurah+1,m.audioFromPlaylist);
+     else if(action.endsWith("NEXT_AUDIO")){
+      if(m.seerahAudioIdx>=0&&m.seerahAudioIdx<Seerah.AUDIO.length-1)m.playSeerahByIndex(m.seerahAudioIdx+1);
+      else if(m.audioSurah>0&&m.audioSurah<114)m.playSurahByNumber(m.audioSurah+1,m.audioFromPlaylist);}
      else if(action.endsWith("PREV_AUDIO")){
       if(m.player!=null&&m.audioPrepared&&m.player.getCurrentPosition()>3000){
        m.player.seekTo(0);m.updateMediaSession();}
+      else if(m.seerahAudioIdx>0)m.playSeerahByIndex(m.seerahAudioIdx-1);
       else if(m.audioSurah>1)m.playSurahByNumber(m.audioSurah-1,m.audioFromPlaylist);}
     }}catch(Exception ignored){}
    return;}
