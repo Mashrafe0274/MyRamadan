@@ -21,12 +21,15 @@ public class AlarmReceiver extends BroadcastReceiver{
 
  public void onReceive(Context c,Intent i){
   String action=i==null?null:i.getAction();
-  if("com.mashrafe.myramadan.PAUSE_AUDIO".equals(action)){
-   try{if(MainActivity.instance!=null&&MainActivity.instance.player!=null
-     &&MainActivity.instance.audioPrepared&&MainActivity.instance.player.isPlaying()){
-     MainActivity.instance.player.pause();
-     MainActivity.instance.setAudioUi("▶  Play","Pause করা আছে");
-     MainActivity.instance.cancelAudioNotification();}}catch(Exception ignored){}
+  if(action!=null&&action.startsWith("com.mashrafe.myramadan.")&&action.endsWith("_AUDIO")){
+   try{MainActivity m=MainActivity.instance;
+    if(m!=null){
+     if(action.endsWith("PAUSE_AUDIO"))m.toggleCurrentAudio();
+     else if(action.endsWith("NEXT_AUDIO")&&m.audioSurah>0&&m.audioSurah<114)
+      m.playSurahByNumber(m.audioSurah+1,m.audioFromPlaylist);
+     else if(action.endsWith("PREV_AUDIO")&&m.audioSurah>1)
+      m.playSurahByNumber(m.audioSurah-1,m.audioFromPlaylist);
+    }}catch(Exception ignored){}
    return;}
   if(BackupManager.ACTION_AUTO.equals(action)){
    // Daily 9:00 pm Asia/Dhaka auto backup. No notification, ever.
