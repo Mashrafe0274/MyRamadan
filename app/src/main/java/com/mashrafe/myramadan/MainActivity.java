@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="8.1";
+ static final String VERSION="8.2";
  String screen="home"; int seerahIdx=0,pillarIdx=0; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -24,7 +24,7 @@ public class MainActivity extends Activity implements SensorEventListener{
  WaveView waveView; TextView ayahNowTxt; ProgressBar audioLoading; int juzFilter=0;
  View audioLoadingBox; TextView audioLoadingTxt;
  boolean audioLoadingWanted=false; int audioBufferPct=-1;
- TextView audioTimeCur,audioTimeDur; PlayerArtView playerArt; AlertDialog playerOptionsDlg;
+ TextView audioTimeCur,audioTimeDur,miniTimeTxt; PlayerArtView playerArt; AlertDialog playerOptionsDlg;
  static final String[][] RECITERS={{"ar.alafasy","Mishary Rashid Alafasy"},{"ar.abdulbasitmurattal","Abdul Basit Abdul Samad"}};
  static final int[][] JUZ_START={{1,1},{2,142},{2,253},{3,93},{4,24},{4,148},{5,82},{6,111},{7,88},{8,41},{9,93},{11,6},{12,53},{15,1},{17,1},{18,75},{21,1},{23,1},{25,21},{27,56},{29,46},{33,31},{36,28},{39,32},{41,47},{46,1},{51,31},{58,1},{67,1},{78,1}};
 
@@ -2191,6 +2191,7 @@ public class MainActivity extends Activity implements SensorEventListener{
      if(audioTime!=null)audioTime.setText(fmtMs(pos)+" / "+fmtMs(d)+"  •  −"+fmtMs(d-pos));
      if(audioTimeCur!=null)audioTimeCur.setText(fmtMs(pos));
      if(audioTimeDur!=null)audioTimeDur.setText(fmtMs(d));
+     if(miniTimeTxt!=null)miniTimeTxt.setText(fmtMs(pos)+" / "+fmtMs(d));
      if(playerArt!=null){playerArt.frac=frac;playerArt.playing=audioPlaying();playerArt.invalidate();}
      if(ayahNowTxt!=null&&audioSurah>0&&surahs!=null){
       int ay=Math.max(1,Math.min(surahs.get(audioSurah-1).ayahs,
@@ -2216,6 +2217,10 @@ public class MainActivity extends Activity implements SensorEventListener{
     p.setColor(i/(float)bars<=frac?GOLD:(dark?0xFF2A5B44:0xFFCBDCC4));
     p.setStrokeWidth(Math.max(3f,bw*0.45f));
     cv.drawLine(x,(h-bh)/2,x,(h+bh)/2,p);}}}
+ String miniTimeText(){
+  try{if(player!=null&&audioPrepared){int d=player.getDuration();
+   if(d>0)return fmtMs(player.getCurrentPosition())+" / "+fmtMs(d);}}catch(Exception ignored){}
+  return audioPlaying()?L("চলছে…","Playing…"):L("Pause করা আছে","Paused");}
  View miniPlayer(String scr){
   if(player==null||scr.equals("surah")||scr.equals("player"))return null;
   LinearLayout m=row();m.setBackground(round(dark?0xFF0B3527:0xFFE9EFE0,22,GOLD));
@@ -2229,19 +2234,27 @@ public class MainActivity extends Activity implements SensorEventListener{
    splp.setMargins(0,0,dp(10),0);sp.setLayoutParams(splp);m.addView(sp);}
   LinearLayout t=col();
   t.addView(tv(audioLabel.isEmpty()?L("তিলাওয়াত","Recitation"):audioLabel,14.5f,TX,true));
-  t.addView(tv(loading?L("তিলাওয়াত load হচ্ছে…","Loading recitation…")
+  miniTimeTxt=tv(loading?L("তিলাওয়াত load হচ্ছে…","Loading recitation…")
     +(audioBufferPct>=0?"  "+num(audioBufferPct)+"%":"")
-   :audioPlaying()?L("চলছে…","Playing…"):L("Pause করা আছে","Paused"),12,MUT,false));
+   :miniTimeText(),12,MUT,false);
+  miniTimeTxt.setSingleLine(true);
+  t.addView(miniTimeTxt);
   m.addView(t,new LinearLayout.LayoutParams(0,-2,1));
+  if(audioSurah>1){Button pv=btn("⏮",false);
+   pv.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(52)));
+   pv.setContentDescription(L("আগের সূরা","Previous surah"));
+   pv.setOnClickListener(v->playSurahByNumber(audioSurah-1,audioFromPlaylist));
+   m.addView(pv);}
   Button pp=btn(loading?"…":audioPlaying()?"❚❚":"▶",true);
-  pp.setLayoutParams(new LinearLayout.LayoutParams(dp(56),dp(52)));
+  pp.setLayoutParams(new LinearLayout.LayoutParams(dp(54),dp(52)));
   pp.setOnClickListener(v->{toggleCurrentAudio();show(screen,false,true);});
   m.addView(pp);
   if(audioSurah>0&&audioSurah<114){Button nx=btn("⏭",false);
-   nx.setLayoutParams(new LinearLayout.LayoutParams(dp(52),dp(52)));
+   nx.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(52)));
+   nx.setContentDescription(L("পরের সূরা","Next surah"));
    nx.setOnClickListener(v->playSurahByNumber(audioSurah+1,audioFromPlaylist));
    m.addView(nx);}
-  Button close=btn("✕",false);close.setLayoutParams(new LinearLayout.LayoutParams(dp(52),dp(52)));
+  Button close=btn("✕",false);close.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(52)));
   close.setOnClickListener(v->{stopAudio();show(screen,false,true);});
   m.addView(close);
   View.OnClickListener openFull=v->{if(audioSurah>0)openPlayer(audioSurah,audioFromPlaylist);};
