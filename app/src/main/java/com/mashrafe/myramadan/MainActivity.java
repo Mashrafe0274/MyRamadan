@@ -862,26 +862,35 @@ public class MainActivity extends Activity implements SensorEventListener{
   if(active){countdownTargetH=target;countdownStartH=start;}
   FrameLayout.LayoutParams alp=new FrameLayout.LayoutParams(dp(ringDp),dp(ringDp));
   alp.gravity=Gravity.CENTER_HORIZONTAL;arcF.addView(arc,alp);
+  // Center text must fit INSIDE the ring's inner circle: at the top and
+  // bottom lines the circle is narrow, so keep the whole block compact
+  // (small fonts, tight padding, narrow label columns) — otherwise
+  // "TIME LEFT UNTIL" and Hours/Minutes/Seconds touch the ring band.
   LinearLayout center=col();center.setGravity(Gravity.CENTER);
-  TextView until=tv("TIME LEFT UNTIL",12,GOLD,true);
-  until.setGravity(Gravity.CENTER);until.setLetterSpacing(0.22f);center.addView(until);
-  TextView bigName=heading(active?(toIftar?L("ইফতার","Iftar"):L("সেহরি","Sehri")):L("রমজান","Ramadan"),smallRing?19:26,TX);
-  bigName.setGravity(Gravity.CENTER);center.addView(bigName);
+  TextView until=tv("TIME LEFT UNTIL",smallRing?10:11,GOLD,true);
+  until.setGravity(Gravity.CENTER);until.setLetterSpacing(0.16f);
+  until.setIncludeFontPadding(false);center.addView(until);
+  TextView bigName=heading(active?(toIftar?L("ইফতার","Iftar"):L("সেহরি","Sehri")):L("রমজান","Ramadan"),smallRing?17:22,TX);
+  bigName.setGravity(Gravity.CENTER);bigName.setIncludeFontPadding(false);
+  bigName.setPadding(0,dp(2),0,0);center.addView(bigName);
   if(!active){int dtr=daysToRamadan(now);
-   TextView big=heading(dtr>1?Prayer.bn(dtr)+" দিন বাকি":dtr==1?"আগামীকাল রমজান":"রমজান শুরু",smallRing?19:26,GOLD);
-   big.setGravity(Gravity.CENTER);center.addView(big);}
+   TextView big=heading(dtr>1?Prayer.bn(dtr)+" দিন বাকি":dtr==1?"আগামীকাল রমজান":"রমজান শুরু",smallRing?17:22,GOLD);
+   big.setGravity(Gravity.CENTER);big.setIncludeFontPadding(false);center.addView(big);}
   countdownTxt=tv(active?remainHMS(target,now):remainDHMS(countdownRamadanMs-now.getTimeInMillis()),26,TX,true);
-  countdownTxt.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,smallRing?27:(active?40:34));
+  countdownTxt.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,smallRing?24:(active?34:30));
   countdownTxt.setGravity(Gravity.CENTER);countdownTxt.setLetterSpacing(0.02f);
+  countdownTxt.setIncludeFontPadding(false);countdownTxt.setPadding(0,dp(3),0,0);
   center.addView(countdownTxt);
   LinearLayout lab=row();lab.setGravity(Gravity.CENTER);
   String[] labs={"Hours","Minutes","Seconds"};
   for(int i=0;i<3;i++){LinearLayout lc=col();lc.setGravity(Gravity.CENTER);
-   TextView b=tv(labs[i],12,GOLD,true);b.setGravity(Gravity.CENTER);b.setLetterSpacing(0.08f);lc.addView(b);
-   lab.addView(lc,new LinearLayout.LayoutParams(dp(smallRing?62:80),-2));
-   if(i<2)lab.addView(tv(" ",12,MUT,false));}
+   TextView b=tv(labs[i],smallRing?10:11,GOLD,true);b.setGravity(Gravity.CENTER);
+   b.setLetterSpacing(0.04f);b.setIncludeFontPadding(false);lc.addView(b);
+   lab.addView(lc,new LinearLayout.LayoutParams(dp(smallRing?44:50),-2));
+   if(i<2){TextView sp=tv(" ",11,MUT,false);sp.setIncludeFontPadding(false);
+    lab.addView(sp,new LinearLayout.LayoutParams(dp(8),-2));}}
   center.addView(lab);
-  FrameLayout.LayoutParams clp=new FrameLayout.LayoutParams(-1,-2);
+  FrameLayout.LayoutParams clp=new FrameLayout.LayoutParams(dp(Math.max(150,ringDp-84)),-2);
   clp.gravity=Gravity.CENTER;arcF.addView(center,clp);
   hc.addView(arcF);
   TextView pill=chip(active?(toIftar?L("ইফতার ","Iftar "):cur>=ift?L("আগামীকাল সেহরি শেষ ","Tomorrow Sehri ends "):L("সেহরি শেষ ","Sehri ends "))
