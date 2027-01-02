@@ -8,8 +8,8 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="7.6";
- String screen="home"; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
+ static final String VERSION="7.8";
+ String screen="home"; int seerahIdx=0,pillarIdx=0; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
  String surahQuery="",searchQuery="",duaQuery=""; boolean favOnly=false;
@@ -427,6 +427,8 @@ public class MainActivity extends Activity implements SensorEventListener{
     case "chevright":pa.moveTo(9*u,5*u);pa.lineTo(15*u,12*u);pa.lineTo(9*u,19*u);cv.drawPath(pa,p);break;
     case "list":cv.drawLine(8*u,6*u,21*u,6*u,p);cv.drawLine(8*u,12*u,21*u,12*u,p);cv.drawLine(8*u,18*u,21*u,18*u,p);
      p.setStyle(Paint.Style.FILL);cv.drawCircle(4*u,6*u,1.4f*u,p);cv.drawCircle(4*u,12*u,1.4f*u,p);cv.drawCircle(4*u,18*u,1.4f*u,p);break;
+    case "trash":pa.moveTo(5*u,6*u);pa.lineTo(19*u,6*u);pa.moveTo(9*u,6*u);pa.lineTo(9.5f*u,3.5f*u);pa.lineTo(14.5f*u,3.5f*u);pa.lineTo(15*u,6*u);pa.moveTo(7*u,6*u);pa.lineTo(8*u,20*u);pa.lineTo(16*u,20*u);pa.lineTo(17*u,6*u);pa.moveTo(10.5f*u,10*u);pa.lineTo(10.8f*u,16*u);pa.moveTo(13.5f*u,10*u);pa.lineTo(13.2f*u,16*u);cv.drawPath(pa,p);break;
+    case "x":pa.moveTo(6*u,6*u);pa.lineTo(18*u,18*u);pa.moveTo(18*u,6*u);pa.lineTo(6*u,18*u);cv.drawPath(pa,p);break;
     default:cv.drawCircle(12*u,12*u,8*u,p);
    }}}
  LinearLayout iconBtn(String kind,String label,boolean sel,View.OnClickListener cl){
@@ -531,6 +533,12 @@ public class MainActivity extends Activity implements SensorEventListener{
    case "search":pageSearch();break;
    case "menu":pageMenu();break;
    case "history":pageHistory();break;
+   case "seerah":pageSeerah();break;
+   case "seerahch":pageSeerahChapter();break;
+   case "pillars":pagePillars();break;
+   case "pillar":pagePillar();break;
+   case "downloads":pageDownloads();break;
+   case "playlist":pagePlaylist();break;
    default:pageHome();
   }
   if(keepScroll>0){final String fs=scr;final int fy=keepScroll;
@@ -602,8 +610,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   for(String[] it:items){
    if(it==null){View sp=new View(this);
     n.addView(sp,new LinearLayout.LayoutParams(0,-2,1));continue;}
-   boolean sel=scr.equals(it[0])||(it[0].equals("quran")&&Arrays.asList("surah","hadith").contains(scr))
-    ||(it[0].equals("ibadah")&&Arrays.asList("dua","tasbih","names","zakat","qibla").contains(scr))
+   boolean sel=scr.equals(it[0])||(it[0].equals("quran")&&Arrays.asList("surah","hadith","downloads","playlist").contains(scr))
+    ||(it[0].equals("ibadah")&&Arrays.asList("dua","tasbih","names","zakat","qibla","seerah","seerahch","pillars","pillar").contains(scr))
     ||(it[0].equals("settings")&&Arrays.asList("privacy","developer","features","location","history","notifications").contains(scr));
    LinearLayout b=col();b.setGravity(Gravity.CENTER);b.setPadding(dp(2),dp(4),dp(2),dp(4));
    if(sel)b.setBackground(round(dark?0xFF2C5B44:0xFFDCE6D2,24,0));
@@ -800,9 +808,11 @@ public class MainActivity extends Activity implements SensorEventListener{
   android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
   float hDp=dm.heightPixels/dm.density, wDp=dm.widthPixels/dm.density;
   float avail=hDp-178f-(player!=null?72f:0f);
-  int ringDp=(int)Math.min(288f,Math.min(wDp-68f,avail-352f));
-  if(ringDp<168)ringDp=168;
-  boolean smallRing=ringDp<215;
+  // Bigger circle (v7.8): the cards around it are compacted below, so
+  // the ring can use almost the full width and still fit one screen.
+  int ringDp=(int)Math.min(332f,Math.min(wDp-38f,avail-306f));
+  if(ringDp<190)ringDp=190;
+  boolean smallRing=ringDp<235;
   Calendar now=Calendar.getInstance();Prayer.Times t=times(now);
   double cur=now.get(Calendar.HOUR_OF_DAY)+now.get(Calendar.MINUTE)/60.0+now.get(Calendar.SECOND)/3600.0;
   double sehri=sehriEnd(now),ift=iftar(now);
@@ -817,13 +827,13 @@ public class MainActivity extends Activity implements SensorEventListener{
   String[] wd={"রবিবার","সোমবার","মঙ্গলবার","বুধবার","বৃহস্পতিবার","শুক্রবার","শনিবার"};
   String[] bnMon={"জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"};
   // --- compact date card: Bangla date left, Hijri/Bangla year right ---
-  LinearLayout dc=card();dc.setPadding(dp(16),dp(7),dp(16),dp(7));
+  LinearLayout dc=card();dc.setPadding(dp(16),dp(5),dp(16),dp(5));
   LinearLayout.LayoutParams dclp=new LinearLayout.LayoutParams(-1,-2);
   dclp.setMargins(dp(16),dp(3),dp(16),dp(3));dc.setLayoutParams(dclp);
   LinearLayout drow=row();
   LinearLayout dl=col();
   dl.addView(heading(Prayer.bn(now.get(Calendar.DAY_OF_MONTH))+" "+bnMon[now.get(Calendar.MONTH)]
-    +" "+Prayer.bn(now.get(Calendar.YEAR)),19,TX));
+    +" "+Prayer.bn(now.get(Calendar.YEAR)),18,TX));
   dl.addView(tv(wd[now.get(Calendar.DAY_OF_WEEK)-1]+" • "
     +new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.ENGLISH).format(now.getTime()),12.5f,MUT,false));
   drow.addView(dl,new LinearLayout.LayoutParams(0,-2,1));
@@ -849,7 +859,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   MosqueSilhouette ms=new MosqueSilhouette();
   FrameLayout.LayoutParams mslp=new FrameLayout.LayoutParams(-1,dp(84));
   mslp.gravity=Gravity.BOTTOM;heroF.addView(ms,mslp);
-  LinearLayout hc=col();hc.setPadding(dp(14),dp(8),dp(14),dp(10));
+  LinearLayout hc=col();hc.setPadding(dp(10),dp(6),dp(10),dp(7));
   TextView ht=heading(active?(toIftar?"ইফতারের বাকি সময়":"সেহরি শেষ হতে বাকি"):L("রমজান আসছে ইনশাআল্লাহ","Ramadan is coming"),18,TX);
   ht.setGravity(Gravity.CENTER);ht.setPadding(dp(44),0,dp(44),0);hc.addView(ht);
   FrameLayout arcF=new FrameLayout(this);
@@ -867,54 +877,55 @@ public class MainActivity extends Activity implements SensorEventListener{
   // (small fonts, tight padding, narrow label columns) — otherwise
   // "TIME LEFT UNTIL" and Hours/Minutes/Seconds touch the ring band.
   LinearLayout center=col();center.setGravity(Gravity.CENTER);
-  TextView until=tv("TIME LEFT UNTIL",smallRing?10:11,GOLD,true);
-  until.setGravity(Gravity.CENTER);until.setLetterSpacing(0.16f);
+  TextView until=tv("TIME LEFT UNTIL",smallRing?10:12,GOLD,true);
+  until.setGravity(Gravity.CENTER);until.setLetterSpacing(0.12f);until.setSingleLine(true);
   until.setIncludeFontPadding(false);center.addView(until);
-  TextView bigName=heading(active?(toIftar?L("ইফতার","Iftar"):L("সেহরি","Sehri")):L("রমজান","Ramadan"),smallRing?17:22,TX);
+  TextView bigName=heading(active?(toIftar?L("ইফতার","Iftar"):L("সেহরি","Sehri")):L("রমজান","Ramadan"),smallRing?18:24,TX);
   bigName.setGravity(Gravity.CENTER);bigName.setIncludeFontPadding(false);
   bigName.setPadding(0,dp(2),0,0);center.addView(bigName);
   if(!active){int dtr=daysToRamadan(now);
-   TextView big=heading(dtr>1?Prayer.bn(dtr)+" দিন বাকি":dtr==1?"আগামীকাল রমজান":"রমজান শুরু",smallRing?17:22,GOLD);
+   TextView big=heading(dtr>1?Prayer.bn(dtr)+" দিন বাকি":dtr==1?"আগামীকাল রমজান":"রমজান শুরু",smallRing?18:24,GOLD);
    big.setGravity(Gravity.CENTER);big.setIncludeFontPadding(false);center.addView(big);}
   countdownTxt=tv(active?remainHMS(target,now):remainDHMS(countdownRamadanMs-now.getTimeInMillis()),26,TX,true);
-  countdownTxt.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,smallRing?24:(active?34:30));
-  countdownTxt.setGravity(Gravity.CENTER);countdownTxt.setLetterSpacing(0.02f);
+  countdownTxt.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,ringDp>=300?38:(smallRing?26:33));
+  countdownTxt.setSingleLine(true);
+  countdownTxt.setGravity(Gravity.CENTER);countdownTxt.setLetterSpacing(0.01f);
   countdownTxt.setIncludeFontPadding(false);countdownTxt.setPadding(0,dp(3),0,0);
   center.addView(countdownTxt);
   LinearLayout lab=row();lab.setGravity(Gravity.CENTER);
   String[] labs={"Hours","Minutes","Seconds"};
   for(int i=0;i<3;i++){LinearLayout lc=col();lc.setGravity(Gravity.CENTER);
-   TextView b=tv(labs[i],smallRing?10:11,GOLD,true);b.setGravity(Gravity.CENTER);
+   TextView b=tv(labs[i],smallRing?10:12,GOLD,true);b.setGravity(Gravity.CENTER);b.setSingleLine(true);
    b.setLetterSpacing(0.04f);b.setIncludeFontPadding(false);lc.addView(b);
-   lab.addView(lc,new LinearLayout.LayoutParams(dp(smallRing?44:50),-2));
+   lab.addView(lc,new LinearLayout.LayoutParams(dp(smallRing?46:58),-2));
    if(i<2){TextView sp=tv(" ",11,MUT,false);sp.setIncludeFontPadding(false);
     lab.addView(sp,new LinearLayout.LayoutParams(dp(8),-2));}}
   center.addView(lab);
-  FrameLayout.LayoutParams clp=new FrameLayout.LayoutParams(dp(Math.max(150,ringDp-84)),-2);
+  FrameLayout.LayoutParams clp=new FrameLayout.LayoutParams(dp(Math.max(170,ringDp-64)),-2);
   clp.gravity=Gravity.CENTER;arcF.addView(center,clp);
   hc.addView(arcF);
   TextView pill=chip(active?(toIftar?L("ইফতার ","Iftar "):cur>=ift?L("আগামীকাল সেহরি শেষ ","Tomorrow Sehri ends "):L("সেহরি শেষ ","Sehri ends "))
     +fmtT(toIftar?ift:cur>=ift?sehriEnd(tmw):sehri)
    :L("রমজান শুরু: ","Ramadan starts: ")
     +new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.ENGLISH).format(ramadanStart().getTime()),false);
-  pill.setMinimumHeight(dp(30));pill.setPadding(dp(14),dp(4),dp(14),dp(4));
+  pill.setMinimumHeight(dp(27));pill.setPadding(dp(14),dp(3),dp(14),dp(3));
   LinearLayout.LayoutParams pillLp=new LinearLayout.LayoutParams(-2,-2);
   pillLp.setMargins(dp(4),dp(2),dp(4),dp(2));pill.setLayoutParams(pillLp);
   LinearLayout pillWrap=row();pillWrap.setGravity(Gravity.CENTER);pillWrap.addView(pill);hc.addView(pillWrap);
   // Sehri / Iftar compact cards under the ring
-  LinearLayout si=row();si.setPadding(0,dp(5),0,0);
+  LinearLayout si=row();si.setPadding(0,dp(4),0,0);
   String[][] siData={{"moon","SEHRI",L("সেহরি শেষ","Sehri ends"),fmtT(sehri)},
                      {"sunset","IFTAR",L("ইফতার","Iftar"),fmtT(ift)}};
   for(String[] d:siData){
    LinearLayout box=row();
    box.setBackground(round(dark?0xE610382A:0xE6FFFDF7,20,GOLD));
-   box.setPadding(dp(10),dp(6),dp(10),dp(6));box.setElevation(dp(3));
+   box.setPadding(dp(10),dp(4),dp(10),dp(4));box.setElevation(dp(3));
    LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(0,-2,1);
    blp.setMargins(dp(4),0,dp(4),0);box.setLayoutParams(blp);
    box.addView(iconCircle(d[0],dark?0xFF1B4332:0xFFF1E8CF,GOLD,36,19));
    LinearLayout bt=col();bt.setPadding(dp(8),0,0,0);
    TextView enT=tv(d[1]+" • "+d[2],12.5f,GOLD,true);enT.setSingleLine(true);bt.addView(enT);
-   bt.addView(tv(d[3],20,TX,true));
+   bt.addView(tv(d[3],19,TX,true));
    box.addView(bt,new LinearLayout.LayoutParams(0,-2,1));si.addView(box);}
   hc.addView(si);
   heroF.addView(hc);
@@ -935,7 +946,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   int[][] ayahs={{2,183},{2,186},{94,5},{94,6},{13,28},{65,3},{40,60},{2,152},{14,7},{3,139}};
   int[] ta=ayahs[Math.abs(now.get(Calendar.DAY_OF_YEAR))%ayahs.length];
   LinearLayout tile1=heroTile("book",L("আজকের আয়াত","Today's Ayah"),"Quran "+ta[0]+":"+ta[1],v->showAyah(ta[0],ta[1]));
-  tile1.setPadding(dp(12),dp(7),dp(10),dp(7));
+  tile1.setPadding(dp(12),dp(5),dp(10),dp(5));
   tiles.addView(tile1,new LinearLayout.LayoutParams(0,-2,1));
   LinearLayout tile2;
   if(active)tile2=heroTile("moon","রোজার নিয়ত","Tap to view",v->{
@@ -943,11 +954,11 @@ public class MainActivity extends Activity implements SensorEventListener{
      .setMessage(Data.DUAS[0].split("\\|")[2]+"\n\nউচ্চারণ: "+Data.DUAS[0].split("\\|")[3]+"\nঅর্থ: "+Data.DUAS[0].split("\\|")[4])
      .setPositiveButton("ঠিক আছে",null).show();});
   else tile2=heroTile("bookmark",L("আজকের হাদিস","Today's Hadith"),"Hadith",v->show("hadith",true));
-  tile2.setPadding(dp(12),dp(7),dp(10),dp(7));
+  tile2.setPadding(dp(12),dp(5),dp(10),dp(5));
   tiles.addView(tile2,new LinearLayout.LayoutParams(0,-2,1));
   page.addView(tiles);
   // --- sunrise/sunset + all 5 prayer times in one compact card ---
-  LinearLayout pc=card();pc.setPadding(dp(14),dp(7),dp(14),dp(7));
+  LinearLayout pc=card();pc.setPadding(dp(14),dp(5),dp(14),dp(5));
   LinearLayout.LayoutParams pclp=new LinearLayout.LayoutParams(-1,-2);
   pclp.setMargins(dp(16),dp(5),dp(16),dp(2));pc.setLayoutParams(pclp);
   LinearLayout ph=row();
@@ -1039,7 +1050,21 @@ public class MainActivity extends Activity implements SensorEventListener{
   locWrap.addView(locationPill());hc.addView(locWrap);
   page.addView(hc);
   int rLen=ramadanLength(start);
+  // Ramadan in three parts of ten days: Rahmat, Maghfirat, Najat.
+  String[][] parts={{"প্রথম ১০ দিন — রহমত","রহমতের দশক: মহান আল্লাহ তায়ালার রহমতের আশায় বেশি বেশি ইবাদত"},
+   {"মাঝের ১০ দিন — মাগফিরাত","মাগফিরাতের দশক: ক্ষমা প্রার্থনা ও তাওবায় মন দিন"},
+   {"শেষ ১০ দিন — নাজাত","নাজাতের দশক: জাহান্নাম থেকে মুক্তি, লাইলাতুল কদর ও ইতিকাফ"}};
   for(int i=0;i<rLen;i++){Calendar c=(Calendar)start.clone();c.add(Calendar.DAY_OF_MONTH,i);
+   if(i%10==0){int part=Math.min(2,i/10);
+    LinearLayout ph2=card();ph2.setBackground(round(dark?0xFF0B3527:0xFFE9EFE0,24,GOLD));
+    ph2.setPadding(dp(18),dp(12),dp(18),dp(12));
+    LinearLayout pr2=row();
+    pr2.addView(iconCircle(part==0?"heart":part==1?"dua":"moon",GOLD,0xFF1C2A1A,46));
+    LinearLayout pt=col();pt.setPadding(dp(12),0,0,0);
+    pt.addView(heading(L(parts[part][0],part==0?"First 10 days — Rahmat (Mercy)":part==1?"Middle 10 days — Maghfirat (Forgiveness)":"Last 10 days — Najat (Salvation)"),17,TX));
+    pt.addView(tv(parts[part][1],12.5f,MUT,false));
+    pr2.addView(pt,new LinearLayout.LayoutParams(0,-2,1));ph2.addView(pr2);
+    page.addView(ph2);}
    Prayer.Times t=times(c);boolean today=hj[1]==8&&hj[0]==i+1;
    LinearLayout cd=card();if(today)cd.setBackground(round(dark?0xFF2C5B44:0xFFDCE6D2,24,GOLD));
    LinearLayout r=row();
@@ -1094,7 +1119,23 @@ public class MainActivity extends Activity implements SensorEventListener{
  void pageIbadah(){
   Calendar now=Calendar.getInstance();int[] hj=hijriAdj(now);
   boolean active=ramadanActive(now);
-  hero(L("ইবাদত","Ibadah"),L("তাসবিহ, দোয়া, ৯৯ নাম, যাকাত হিসাব ও কিবলা","Tasbih, dua, 99 Names, zakat & qibla"));
+  hero(L("ইবাদত","Ibadah"),L("নবীজি (সা.)-এর জীবনী, পাঁচ স্তম্ভ, তাসবিহ, দোয়া, ৯৯ নাম, যাকাত ও কিবলা","Seerah, five pillars, tasbih, dua, 99 Names, zakat & qibla"));
+  LinearLayout sc=styledCard(dark?0xFF0B3527:0xFFE9EFE0,GOLD);
+  LinearLayout sr=row();sr.addView(iconCircle("book",GOLD,0xFF1C2A1A,54));
+  LinearLayout sl=col();sl.setPadding(dp(14),0,dp(10),0);
+  sl.addView(heading(L("নবীজি (সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম)-এর জীবনী","Life of the Prophet (peace be upon him)"),18,TX));
+  sl.addView(tv(L("জন্ম থেকে ওফাত পর্যন্ত — অধ্যায় অনুযায়ী A-Z full details","Birth to passing — chapter by chapter, A-Z"),13,MUT,false));
+  sr.addView(sl,new LinearLayout.LayoutParams(0,-2,1));
+  sr.addView(iconCircle("chevright",CARD2,ACC,36));
+  sc.addView(sr);sc.setOnClickListener(v->show("seerah",true));page.addView(sc);
+  LinearLayout pc5=styledCard(CARD,GOLD);
+  LinearLayout pr5=row();pr5.addView(iconCircle("mosque",GOLD,0xFF1C2A1A,54));
+  LinearLayout pl5=col();pl5.setPadding(dp(14),0,dp(10),0);
+  pl5.addView(heading(L("ইসলামের পাঁচ স্তম্ভ","Five Pillars of Islam"),18,TX));
+  pl5.addView(tv(L("কালিমা, নামাজ, রোজা, যাকাত ও হজ — tap করলেই সংক্ষিপ্ত বিবরণ","Kalima, prayer, fasting, zakat & Hajj — tap for a short summary"),13,MUT,false));
+  pr5.addView(pl5,new LinearLayout.LayoutParams(0,-2,1));
+  pr5.addView(iconCircle("chevright",CARD2,ACC,36));
+  pc5.addView(pr5);pc5.setOnClickListener(v->show("pillars",true));page.addView(pc5);
   // real option buttons first — visible on the first screen, page never empty
   LinearLayout qc=card();qc.addView(heading(L("ইবাদতের অপশন","Ibadah options"),19,TX));
   LinearLayout g=row();
@@ -1324,7 +1365,11 @@ public class MainActivity extends Activity implements SensorEventListener{
   favChip.setOnClickListener(v->{favOnly=!favOnly;show("quran",false,true);});fr.addView(favChip);
   TextView juzCh=chip(juzFilter==0?L("পারা বেছে নিন","Choose Juz"):L("পারা ","Juz ")+num(juzFilter)+" ✕",juzFilter>0);
   juzCh.setOnClickListener(v->{if(juzFilter>0){juzFilter=0;show("quran",false,true);}else pickJuz();});fr.addView(juzCh);
-  TextView moreCh=chip(L("খতম • Playlist • সম্প্রতি শোনা","Khatm • Playlist • Recent"),false);
+  TextView dlCh=chip("⬇ "+L("Download","Downloads")+" ("+num(downloadedSurahs().size())+")",false);
+  dlCh.setOnClickListener(v->show("downloads",true));fr.addView(dlCh);
+  TextView plCh=chip("♪ Playlist ("+num(csvInts("playlist_surahs").size())+")",false);
+  plCh.setOnClickListener(v->show("playlist",true));fr.addView(plCh);
+  TextView moreCh=chip(L("খতম • সম্প্রতি শোনা","Khatm • Recent"),false);
   moreCh.setOnClickListener(v->quranExtras());fr.addView(moreCh);
   if(quranFailed){TextView retry=chip(L("আবার load করুন","Retry load"),true);
    retry.setOnClickListener(v->{quranFailed=false;show("quran",false,true);});fr.addView(retry);}
@@ -1410,7 +1455,8 @@ public class MainActivity extends Activity implements SensorEventListener{
    numF.addView(num,nlp);r.addView(numF);
    LinearLayout lt=col();lt.setPadding(dp(12),0,0,0);
    lt.addView(tv("সূরা "+Data.SURAH_BN[s.n-1],17,TX,true));
-   lt.addView(tv(s.en+" • "+(s.type.equals("Meccan")?"মাক্কী":"মাদানী")+" • "+Prayer.bn(s.ayahs)+" আয়াত • "+L("পারা ","Juz ")+num(juzOf(s.n)),12,MUT,false));
+   lt.addView(tv(s.en+" • "+(s.type.equals("Meccan")?"মাক্কী":"মাদানী")+" • "+Prayer.bn(s.ayahs)+" আয়াত • "+L("পারা ","Juz ")+num(juzOf(s.n))
+     +(isDownloaded(s.n)?"  •  ⬇ "+L("Download করা","Downloaded"):""),12,isDownloaded(s.n)?GOLD:MUT,false));
    r.addView(lt,new LinearLayout.LayoutParams(0,-2,1));
    TextView ar=tv(s.ar,19,GOLD,false);r.addView(ar);
    LinearLayout playB=iconCircle("play",GOLD,0xFF1C2A1A,46);
@@ -2017,7 +2063,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   String rec=P.getString("reciter","ar.alafasy");
   if(!rec.equals("ar.alafasy")&&!rec.equals("ar.abdulbasitmurattal"))rec="ar.alafasy";
   audioSurah=s.n;pushRecent(s.n);
-  File cache=new File(getCacheDir(),"surah_"+rec+"_"+s.n+".mp3");
+  File cache=downloadFile(rec,s.n);
   if(cache.exists()&&cache.length()>10000)playUrl(cache.getAbsolutePath(),"সূরা "+Data.SURAH_BN[s.n-1]);
   else playUrl("https://cdn.islamic.network/quran/audio-surah/128/"+rec+"/"+s.n+".mp3","সূরা "+Data.SURAH_BN[s.n-1]);
  }
@@ -2400,22 +2446,57 @@ public class MainActivity extends Activity implements SensorEventListener{
   audioPrepared=false;duaAudioIdx=-1;audioQueue.clear();audioSurah=0;audioFromPlaylist=false;
   audioLoadingWanted=false;audioBufferPct=-1;syncAudioLoading();
   if(mediaSession!=null)try{mediaSession.setActive(false);}catch(Exception ignored){}}
- void downloadSurah(Surah s){String rec=P.getString("reciter","ar.alafasy");
-  if(!rec.equals("ar.alafasy")&&!rec.equals("ar.abdulbasitmurattal"))rec="ar.alafasy";
-  final String frec=rec;
-  File cache=new File(getCacheDir(),"surah_"+frec+"_"+s.n+".mp3");
+ File downloadDir(){File d=new File(getFilesDir(),"downloads");if(!d.exists())d.mkdirs();return d;}
+ File downloadFile(String rec,int n){
+  File f=new File(downloadDir(),"surah_"+rec+"_"+n+".mp3");
+  if(!f.exists()){File old=new File(getCacheDir(),"surah_"+rec+"_"+n+".mp3");
+   if(old.exists()&&old.length()>10000){try{
+     InputStream is=new FileInputStream(old);FileOutputStream os=new FileOutputStream(f);
+     byte[] buf=new byte[16384];int r;while((r=is.read(buf))>0)os.write(buf,0,r);
+     os.close();is.close();old.delete();}catch(Exception e){try{f.delete();}catch(Exception ignored){}}}}
+  return f;}
+ String curReciter(){String rec=P.getString("reciter","ar.alafasy");
+  return (rec.equals("ar.alafasy")||rec.equals("ar.abdulbasitmurattal"))?rec:"ar.alafasy";}
+ boolean isDownloaded(int n){File f=downloadFile(curReciter(),n);return f.exists()&&f.length()>10000;}
+ java.util.List<Integer> downloadedSurahs(){java.util.List<Integer> out=new ArrayList<>();
+  for(int n=1;n<=114;n++)if(isDownloaded(n))out.add(n);return out;}
+ String fileSize(long bytes){double mb=bytes/1048576.0;
+  return Prayer.bn(String.format(Locale.US,"%.1f",mb))+" MB";}
+ void downloadSurah(Surah s){final String frec=curReciter();
+  File cache=downloadFile(frec,s.n);
   if(cache.exists()&&cache.length()>10000){toast(L("আগেই download করা আছে ✓","Already downloaded ✓"));return;}
-  toast(L("Download হচ্ছে…","Downloading…"));
-  new Thread(()->{try{HttpURLConnection con=(HttpURLConnection)new URL(
+  TextView prog=tv(L("Download হচ্ছে… ০%","Downloading… 0%"),15,TX,true);
+  prog.setPadding(dp(24),dp(16),dp(24),dp(8));
+  ProgressBar bar=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+  bar.setMax(100);bar.setPadding(dp(24),0,dp(24),dp(16));
+  LinearLayout box=col();box.addView(prog);box.addView(bar);
+  final boolean[] cancelled={false};
+  Dialog dlg=dlg().setTitle("সূরা "+Data.SURAH_BN[s.n-1]).setView(box)
+   .setNegativeButton(L("বাতিল","Cancel"),(d,w)->cancelled[0]=true).create();
+  dlg.setCancelable(false);dlg.show();
+  new Thread(()->{File tmp=new File(downloadDir(),"tmp_"+s.n+".mp3");
+   try{HttpURLConnection con=(HttpURLConnection)new URL(
      "https://cdn.islamic.network/quran/audio-surah/128/"+frec+"/"+s.n+".mp3").openConnection();
     con.setConnectTimeout(15000);con.setReadTimeout(60000);
     if(con.getResponseCode()!=200)throw new IOException();
-    InputStream is=con.getInputStream();File tmp=new File(getCacheDir(),"tmp_"+s.n+".mp3");
-    FileOutputStream os=new FileOutputStream(tmp);byte[] buf=new byte[8192];int n;
-    while((n=is.read(buf))>0)os.write(buf,0,n);os.close();is.close();
-    if(!tmp.renameTo(cache))throw new IOException();
-    H.post(()->toast(L("Download হয়েছে ✓ এখন offline চলবে","Downloaded ✓ plays offline")));
-   }catch(Exception e){H.post(()->toast(L("Download হয়নি — internet check করুন","Download failed")));}}).start();}
+    long total=con.getContentLengthLong(),done=0;
+    InputStream is=con.getInputStream();FileOutputStream os=new FileOutputStream(tmp);
+    byte[] buf=new byte[16384];int n;
+    while((n=is.read(buf))>0){if(cancelled[0]){os.close();is.close();tmp.delete();
+      H.post(()->{try{dlg.dismiss();}catch(Exception ignored){}
+       toast(L("Download বাতিল হয়েছে","Download cancelled"));});return;}
+     os.write(buf,0,n);done+=n;
+     if(total>0){final int pct=(int)(done*100/total);
+      H.post(()->{bar.setProgress(pct);
+       prog.setText(L("Download হচ্ছে… ","Downloading… ")+num(pct)+"%");});}}
+    os.close();is.close();
+    if(tmp.length()<=10000||!tmp.renameTo(cache))throw new IOException();
+    H.post(()->{try{dlg.dismiss();}catch(Exception ignored){}
+     toast(L("Download হয়েছে ✓ এখন offline চলবে","Downloaded ✓ plays offline"));
+     if(screen.equals("quran")||screen.equals("downloads")||screen.equals("surah"))show(screen,false,true);});
+   }catch(Exception e){try{tmp.delete();}catch(Exception ignored){}
+    H.post(()->{try{dlg.dismiss();}catch(Exception ignored){}
+     toast(L("Download হয়নি — internet check করুন","Download failed"));});}}).start();}
  // Dua audio: online human recitation only (Hisnul Muslim / Alafasy Quran).
  // Never AI/TTS. Empty URL = no verified human recording found yet.
  void playDua(int idx,String title){
@@ -2865,7 +2946,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   page.addView(ct);
   // backup (new system v5.1) + update
   LinearLayout c2=styledCard(CARD,LINE);
-  c2.addView(settingHead("download",L("Backup ও Update","Backup & Update")));
+  c2.addView(settingHead("download","Backup"));
   boolean hasFolder=BackupManager.hasFolder(this);
   boolean permLost=BackupManager.permissionLost(this);
   long lastOk=BackupManager.lastOk(this);
@@ -2912,28 +2993,32 @@ public class MainActivity extends Activity implements SensorEventListener{
    hasFolder?L("Backup folder থেকে হিসাব ফিরিয়ে আনুন","Restore data from the backup folder")
             :L("আগে backup folder বেছে নিন","Choose a backup folder first"),null,v->restoreFromFolder()));
   addDivider(c2);
-  c2.addView(settingRow("upload","Backup Export","সব হিসাব file-এ save করুন",null,v->{
+  c2.addView(settingRow("upload","Backup Export",L("সব হিসাব file-এ save করুন","Save all data to a file"),null,v->{
    Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");
    i.putExtra(Intent.EXTRA_TITLE,"my-ramadan-backup.json");startActivityForResult(i,43);}));
   addDivider(c2);
-  c2.addView(settingRow("download","Backup Import","আগের backup file ফিরিয়ে আনুন",null,v->{
+  c2.addView(settingRow("download","Backup Import",L("আগের backup file ফিরিয়ে আনুন","Restore from a backup file"),null,v->{
    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");startActivityForResult(i,44);}));
-  addDivider(c2);
-  c2.addView(settingRow("download","Update Check","My Ramadan v"+VERSION+"",null,v->checkUpdate(true)));
-  addDivider(c2);
-  c2.addView(settingRow("refresh",L("Auto Update Check","Auto update check"),L("App খুললে নতুন version খুঁজবে","Check on open"),styledSwitch("auto_update",true),null));
-  addDivider(c2);
-  c2.addView(settingRow("star",L("নতুন কী যোগ হলো","What's new"),"My Ramadan v"+VERSION+"",null,v->show("history",true)));
   page.addView(c2);
+  // Update — its own tidy card, separate from Backup
+  LinearLayout cU=styledCard(CARD,LINE);
+  cU.addView(settingHead("refresh","Update"));
+  cU.addView(settingRow("download","Update Check","My Ramadan v"+VERSION+"",null,v->checkUpdate(true)));
+  addDivider(cU);
+  cU.addView(settingRow("refresh",L("Auto Update Check","Auto update check"),L("App খুললে নতুন version খুঁজবে","Check on open"),styledSwitch("auto_update",true),null));
+  addDivider(cU);
+  cU.addView(settingRow("star",L("নতুন কী যোগ হলো","What's new"),"My Ramadan v"+VERSION+"",null,v->show("history",true)));
+  page.addView(cU);
   // more
   LinearLayout menu=styledCard(CARD,LINE);
-  menu.addView(settingRow("shield","Privacy","আপনার তথ্য শুধু আপনার ফোনে",null,v->show("privacy",true)));
+  menu.addView(settingHead("star",L("আরও","More")));
+  menu.addView(settingRow("shield","Privacy",L("আপনার তথ্য শুধু আপনার ফোনে","Your data stays on your phone"),null,v->show("privacy",true)));
   addDivider(menu);
-  menu.addView(settingRow("star","সব Feature","সব সুবিধা এক জায়গায়",null,v->show("features",true)));
+  menu.addView(settingRow("star",L("সব Feature","All Features"),L("সব সুবিধা এক জায়গায়","Every feature in one place"),null,v->show("features",true)));
   addDivider(menu);
-  menu.addView(settingRow("person","Developer Info","Developer ও বাকি app",null,v->show("developer",true)));
+  menu.addView(settingRow("person","Developer Info",L("Developer ও বাকি app","Developer & other apps"),null,v->show("developer",true)));
   addDivider(menu);
-  menu.addView(settingRow("mail","Bug Report","Email-এ সমস্যা জানান",null,v->{
+  menu.addView(settingRow("mail","Bug Report",L("Email-এ সমস্যা জানান","Report a problem by email"),null,v->{
    String body="App: My Ramadan v"+VERSION+"\nPhone: "+Build.MANUFACTURER+" "+Build.MODEL
     +"\nAndroid: "+Build.VERSION.RELEASE+"\n\nসমস্যা লিখুন:\n";
    Intent i=new Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:whyitworks.science@gmail.com?subject="
@@ -2941,10 +3026,175 @@ public class MainActivity extends Activity implements SensorEventListener{
    try{startActivity(i);}catch(Exception e){toast("Email app নেই");}}));
   page.addView(menu);
  }
+
+ // ---------- SEERAH (Prophet's biography, A-Z by chapter) ----------
+ void pageSeerah(){
+  hero(L("নবীজি (সা.)-এর জীবনী","Seerah of the Prophet"),
+   L("হযরত মুহাম্মদ (সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম) — জন্ম থেকে ওফাত, অধ্যায় অনুযায়ী",
+     "Muhammad (peace be upon him) — birth to passing, chapter by chapter"));
+  for(int i=0;i<Seerah.CHAPTERS.length;i++){final int idx=i;
+   LinearLayout cd=card();LinearLayout r=row();
+   FrameLayout numF=new FrameLayout(this);
+   numF.setBackground(round(dark?0xFF2C5B44:0xFFDCE6D2,23,GOLD));
+   numF.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(46)));
+   TextView num=tv(num(i+1),15,dark?0xFFF3EBD8:DEEP,true);num.setGravity(Gravity.CENTER);
+   FrameLayout.LayoutParams nlp=new FrameLayout.LayoutParams(-2,-2);nlp.gravity=Gravity.CENTER;
+   numF.addView(num,nlp);r.addView(numF);
+   LinearLayout lt=col();lt.setPadding(dp(12),0,dp(8),0);
+   lt.addView(tv(Seerah.CHAPTERS[i][0],16.5f,TX,true));
+   lt.addView(tv(Seerah.CHAPTERS[i][1],12.5f,MUT,false));
+   r.addView(lt,new LinearLayout.LayoutParams(0,-2,1));
+   r.addView(iconCircle("chevright",CARD2,ACC,34));
+   cd.addView(r);
+   cd.setOnClickListener(v->{seerahIdx=idx;show("seerahch",true);});
+   page.addView(cd);}
+  LinearLayout src=styledCard(CARD2,LINE);
+  src.addView(tv(Seerah.SOURCE,13,MUT,false));page.addView(src);
+ }
+ void pageSeerahChapter(){
+  int idx=Math.max(0,Math.min(Seerah.CHAPTERS.length-1,seerahIdx));
+  hero(num(idx+1)+". "+Seerah.CHAPTERS[idx][0],Seerah.CHAPTERS[idx][1]);
+  LinearLayout c=styledCard(CARD,LINE);
+  for(String para:Seerah.CHAPTERS[idx][2].split("\n\n")){
+   TextView t=tv(para,16,TX,false);t.setLineSpacing(dp(6),1.35f);
+   t.setPadding(0,dp(5),0,dp(5));c.addView(t);}
+  page.addView(c);
+  LinearLayout nav=row();nav.setPadding(dp(14),dp(4),dp(14),dp(4));
+  if(idx>0){Button prev=btn("‹ "+L("আগের অধ্যায়","Previous"),false);
+   prev.setOnClickListener(v->{seerahIdx=idx-1;show("seerahch",false);});
+   nav.addView(prev,new LinearLayout.LayoutParams(0,-2,1));}
+  if(idx<Seerah.CHAPTERS.length-1){Button next=btn(L("পরের অধ্যায়","Next")+" ›",true);
+   next.setOnClickListener(v->{seerahIdx=idx+1;show("seerahch",false);});
+   nav.addView(next,new LinearLayout.LayoutParams(0,-2,1));}
+  page.addView(nav);
+  LinearLayout src=styledCard(CARD2,LINE);
+  src.addView(tv(Seerah.SOURCE,13,MUT,false));page.addView(src);
+ }
+ // ---------- FIVE PILLARS ----------
+ void pagePillars(){
+  hero(L("ইসলামের পাঁচ স্তম্ভ","Five Pillars of Islam"),
+   L("tap করলেই সংক্ষিপ্ত বিবরণ","Tap any pillar for a short summary"));
+  for(int i=0;i<Seerah.PILLARS.length;i++){final int idx=i;
+   LinearLayout cd=styledCard(CARD,GOLD);LinearLayout r=row();
+   r.addView(iconCircle(Seerah.PILLARS[i][0],GOLD,0xFF1C2A1A,54));
+   LinearLayout lt=col();lt.setPadding(dp(14),0,dp(8),0);
+   lt.addView(heading(num(i+1)+". "+Seerah.PILLARS[i][1],18,TX));
+   lt.addView(tv(Seerah.PILLARS[i][2],13,MUT,false));
+   r.addView(lt,new LinearLayout.LayoutParams(0,-2,1));
+   r.addView(iconCircle("chevright",CARD2,ACC,34));
+   cd.addView(r);
+   cd.setOnClickListener(v->{pillarIdx=idx;show("pillar",true);});
+   page.addView(cd);}
+ }
+ void pagePillar(){
+  int idx=Math.max(0,Math.min(Seerah.PILLARS.length-1,pillarIdx));
+  hero(Seerah.PILLARS[idx][1],Seerah.PILLARS[idx][2]);
+  LinearLayout c=styledCard(CARD,LINE);
+  LinearLayout hr=row();hr.setGravity(Gravity.CENTER);
+  hr.addView(iconCircle(Seerah.PILLARS[idx][0],GOLD,0xFF1C2A1A,64));
+  c.addView(hr);
+  for(String para:Seerah.PILLARS[idx][3].split("\n\n")){
+   TextView t=tv(para,16,TX,false);t.setLineSpacing(dp(6),1.35f);
+   t.setPadding(0,dp(6),0,dp(2));c.addView(t);}
+  if(idx==3){Button z=btn(L("যাকাত হিসাব করুন","Calculate zakat"),true);
+   z.setOnClickListener(v->show("zakat",true));c.addView(z);}
+  page.addView(c);
+ }
+ // ---------- DOWNLOADS & PLAYLIST ----------
+ LinearLayout surahRow(int n,String sub,View.OnClickListener rowClick,
+     String actIcon,View.OnClickListener actClick){
+  LinearLayout cd=card();LinearLayout r=row();
+  FrameLayout numF=new FrameLayout(this);
+  numF.setBackground(round(dark?0xFF2C5B44:0xFFDCE6D2,23,0));
+  numF.setLayoutParams(new LinearLayout.LayoutParams(dp(46),dp(46)));
+  TextView num=tv(num(n),15,dark?0xFFF3EBD8:DEEP,true);num.setGravity(Gravity.CENTER);
+  FrameLayout.LayoutParams nlp=new FrameLayout.LayoutParams(-2,-2);nlp.gravity=Gravity.CENTER;
+  numF.addView(num,nlp);r.addView(numF);
+  LinearLayout lt=col();lt.setPadding(dp(12),0,dp(6),0);
+  lt.addView(tv(L("সূরা ","Surah ")+Data.SURAH_BN[n-1],16.5f,TX,true));
+  lt.addView(tv(sub,12.5f,MUT,false));
+  r.addView(lt,new LinearLayout.LayoutParams(0,-2,1));
+  LinearLayout playB=iconCircle("play",GOLD,0xFF1C2A1A,46);
+  playB.setContentDescription(L("তিলাওয়াত শুনুন","Listen"));
+  clickTree(playB,v->openPlayer(n,screen.equals("playlist")));
+  r.addView(playB);
+  if(actIcon!=null){addGapH(r,8);
+   LinearLayout act=iconCircle(actIcon,CARD2,ACC,46);
+   clickTree(act,actClick);r.addView(act);}
+  cd.addView(r);
+  if(rowClick!=null)cd.setOnClickListener(rowClick);
+  return cd;}
+ void pageDownloads(){
+  java.util.List<Integer> dl=downloadedSurahs();
+  long total=0;for(int n:dl)total+=downloadFile(curReciter(),n).length();
+  hero(L("Download করা সূরা","Downloaded Surahs"),
+   dl.isEmpty()?L("এখনো কোনো সূরা download করা হয়নি","No surah downloaded yet")
+    :num(dl.size())+L("টি সূরা • মোট "," surahs • total ")+fileSize(total)
+     +L(" • offline চলবে ইনশাআল্লাহ"," • plays offline"));
+  if(dl.isEmpty()){
+   LinearLayout c=styledCard(CARD,LINE);
+   c.addView(tv(L("সূরার page বা player থেকে Download চাপলেই সূরা এখানে আসবে। Download করা সূরা internet ছাড়াই চলবে।",
+    "Tap Download on a surah page or in the player and it will appear here. Downloaded surahs play without internet."),15,TX,false));
+   Button go=btn(L("কুরআন page-এ যান","Go to Quran"),true);
+   go.setOnClickListener(v->show("quran",true));c.addView(go);page.addView(c);return;}
+  LinearLayout acts=row();acts.setPadding(dp(14),dp(2),dp(14),dp(2));
+  Button playAll=btn("▶ "+L("সব চালান","Play all"),true);
+  playAll.setOnClickListener(v->openPlayer(dl.get(0),false));
+  acts.addView(playAll,new LinearLayout.LayoutParams(0,-2,1));
+  page.addView(acts);
+  for(int n:dl){final int fn=n;
+   page.addView(surahRow(n,reciterName()+" • "+fileSize(downloadFile(curReciter(),n).length())
+     +" • "+L("offline চলবে","offline"),
+    v->{curSurah=fn;show("surah",true);},
+    "trash",v->dlg().setTitle(L("Download মুছবেন?","Delete download?"))
+     .setMessage(L("সূরা ","Surah ")+Data.SURAH_BN[fn-1]
+      +L(" phone থেকে মুছে যাবে। পরে আবার download করা যাবে।"," will be removed from the phone. You can download it again later."))
+     .setPositiveButton(L("হ্যাঁ, মুছুন","Yes, delete"),(d,w)->{
+       downloadFile(curReciter(),fn).delete();show("downloads",false,true);
+       toast(L("Download মুছে গেছে","Download deleted"));})
+     .setNegativeButton(L("না","No"),null).show()));}
+ }
+ void pagePlaylist(){
+  java.util.List<Integer> pl=csvInts("playlist_surahs");
+  hero("Playlist",pl.isEmpty()?L("Playlist খালি","Playlist is empty")
+   :num(pl.size())+L("টি সূরা পরপর চলবে ইনশাআল্লাহ"," surahs will play one after another"));
+  if(pl.isEmpty()){
+   LinearLayout c=styledCard(CARD,LINE);
+   c.addView(tv(L("সূরার page বা player থেকে Playlist button চাপলেই সূরা এখানে যোগ হবে।",
+    "Tap the Playlist button on a surah page or in the player to add surahs here."),15,TX,false));
+   Button go=btn(L("কুরআন page-এ যান","Go to Quran"),true);
+   go.setOnClickListener(v->show("quran",true));c.addView(go);page.addView(c);return;}
+  LinearLayout acts=row();acts.setPadding(dp(14),dp(2),dp(14),dp(2));
+  Button playAll=btn("▶ "+L("Playlist চালান","Play playlist"),true);
+  playAll.setOnClickListener(v->openPlayer(pl.get(0),true));
+  acts.addView(playAll,new LinearLayout.LayoutParams(0,-2,1.4f));
+  Button clear=btn(L("সব মুছুন","Clear all"),false);
+  clear.setOnClickListener(v->dlg().setTitle(L("Playlist মুছবেন?","Clear playlist?"))
+   .setPositiveButton(L("হ্যাঁ","Yes"),(d,w)->{saveCsv("playlist_surahs",new ArrayList<>());
+     show("playlist",false,true);})
+   .setNegativeButton(L("না","No"),null).show());
+  acts.addView(clear,new LinearLayout.LayoutParams(0,-2,1));
+  page.addView(acts);
+  for(int i=0;i<pl.size();i++){final int fn=pl.get(i);
+   page.addView(surahRow(fn,num(i+1)+L(" নম্বরে চলবে"," in queue")
+     +(isDownloaded(fn)?" • ⬇ "+L("Download করা","Downloaded"):""),
+    v->{curSurah=fn;show("surah",true);},
+    "x",v->{java.util.List<Integer> cur=csvInts("playlist_surahs");
+      cur.remove((Integer)fn);saveCsv("playlist_surahs",cur);
+      show("playlist",false,true);
+      toast(L("Playlist থেকে বাদ","Removed from playlist"));}));}
+ }
  void pageHistory(){
   hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
   LinearLayout c=styledCard(CARD,LINE);
   String[] items={
+   L("Timer-এর সোনালি circle আরও বড় — পুরো page এক screen-এই, scroll ছাড়া, কিছু কাটা নয়","Bigger golden Timer circle — whole page on one screen, no scroll, nothing cut"),
+   L("Settings গোছানো — Backup ও Update আলাদা card-এ, সব option পরিষ্কার সারিতে","Settings tidied — Backup and Update in separate cards, every option in a clear row"),
+   L("কুরআন page-এ Download ও Playlist button — Download করা সূরার list (offline চলবে, sizeসহ, মুছতেও পারবেন) আর Playlist page (চালানো, বাদ দেওয়া, clear)","Download and Playlist buttons on the Quran page — downloaded surah list (plays offline, with size and delete) and a Playlist page (play, remove, clear)"),
+   L("Download-এর সময় progress % দেখাবে; download করা সূরা app-এর ভিতরে নিরাপদে থাকবে, cache clear হলেও মুছবে না","Download shows progress %; downloaded surahs are kept safely inside the app, not lost when cache clears"),
+   L("নবীজি (সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম)-এর জীবনী — জন্ম থেকে ওফাত পর্যন্ত অধ্যায় অনুযায়ী A-Z, সূত্র: কুরআন, সহিহ বুখারি, সহিহ মুসলিম ও আর-রাহীকুল মাখতুম","Seerah of the Prophet Muhammad (peace be upon him) — birth to passing, chapter by chapter A-Z; sources: Quran, Sahih Bukhari, Sahih Muslim, Ar-Raheeq Al-Makhtum"),
+   L("ইসলামের পাঁচ স্তম্ভ — কালিমা, নামাজ, রোজা, যাকাত ও হজ; tap করলেই সংক্ষিপ্ত বিবরণ","Five Pillars of Islam — Kalima, prayer, fasting, zakat and Hajj; tap for a short summary"),
+   L("রমজান ক্যালেন্ডার তিন ভাগে সাজানো — প্রথম ১০ দিন রহমত, মাঝের ১০ দিন মাগফিরাত, শেষ ১০ দিন নাজাত","Ramadan calendar in three parts — first 10 days Rahmat, middle 10 Maghfirat, last 10 Najat"),
    L("Play চাপলেই ছোট সুন্দর loading pill দেখাবে — ঘূর্ণায়মান spinner, \"তিলাওয়াত load হচ্ছে…\" লেখা ও buffer-এর %; তিলাওয়াত শুরু হলেই নিজে লুকিয়ে যাবে, mini player-এও loading বোঝা যাবে","Tapping Play now shows a small, clear loading pill at once — spinning indicator, \"Loading recitation…\" and the buffer %; it hides itself when playback starts, and the mini player shows loading too"),
    L("সব page-এ একই professional design — লেখা এখন একই size scale-এ (caption/body/subtitle/heading), কোনো page-এ লেখা বড়-ছোট নয়; Dark ও White দুই mode-এই রং পরিষ্কার","One professional design on every page — text now follows a single size scale (caption/body/subtitle/heading) so nothing drifts; colours stay clear in both Dark and White mode"),
    L("Icon নাম অনুযায়ী ঠিক: Bug Report-এ mail, Auto Update-এ refresh, Restore/Import-এ download, Export-এ upload, Exact alarm ও সময় ঠিক করায় clock, Player theme-এ palette, Appearance-এ theme icon","Icons now match their names: mail for Bug Report, refresh for Auto Update, download for Restore/Import, upload for Export, clock for exact alarm and time adjustment, palette for player theme, theme icon for Appearance"),
@@ -3246,8 +3496,12 @@ public class MainActivity extends Activity implements SensorEventListener{
    {"book",L("কুরআন — সব ১১৪ সূরা","Quran — all 114 surahs"),"quran"},
    {"bookmark",L("হাদিস","Hadith"),"hadith"},
    {"star",L("Favourite সূরা","Favourite surahs"),"quranfav"},
-   {"list",L("খতম • Playlist • সম্প্রতি শোনা","Khatm • Playlist • Recent"),"quranmore"}});
+   {"download",L("Download করা সূরা","Downloaded surahs"),"downloads"},
+   {"list","Playlist","playlist"},
+   {"clock",L("খতম • সম্প্রতি শোনা","Khatm • Recent"),"quranmore"}});
   menuSection("ibadah","dua",L("ইবাদত","Ibadah"),new String[][]{
+   {"book",L("নবীজি (সা.)-এর জীবনী","Seerah of the Prophet (peace be upon him)"),"seerah"},
+   {"mosque",L("ইসলামের পাঁচ স্তম্ভ","Five Pillars of Islam"),"pillars"},
    {"beads",L("তাসবিহ","Tasbih"),"tasbih"},
    {"dua",L("দোয়া","Dua"),"dua"},
    {"star",L("৯৯ নাম","99 Names"),"names"},
@@ -3304,6 +3558,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   String[][] feats={{L("ক্যালেন্ডার","Calendar"),"calendar"},{L("ইবাদত","Ibadah"),"ibadah"},
    {L("কুরআন","Quran"),"quran"},{L("হাদিস","Hadith"),"hadith"},{L("দোয়া","Dua"),"dua"},{L("তাসবিহ","Tasbih"),"tasbih"},
    {L("৯৯ নাম","99 Names"),"names"},{L("কিবলা","Qibla"),"qibla"},{L("যাকাত","Zakat"),"zakat"},
+   {L("নবীজি (সা.)-এর জীবনী","Seerah"),"seerah"},{L("ইসলামের পাঁচ স্তম্ভ","Five Pillars"),"pillars"},
+   {L("Download করা সূরা","Downloads"),"downloads"},{"Playlist","playlist"},
    {L("সেটিংস","Settings"),"settings"},{L("Notification","Notifications"),"notifications"},{L("Privacy","Privacy"),"privacy"},
    {L("Location","Location"),"location"},{L("সব Feature","All Features"),"features"}};
   Runnable render=()->{box.removeAllViews();String query=normDigits(q.getText().toString().trim());
@@ -3341,7 +3597,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    "খতম plan ও Continue","বিভিন্ন category-র দোয়া: আরবি + উচ্চারণ + অর্থ + সূত্র, online আসল তিলাওয়াত (AI নয়)",
    "ডিজিটাল তাসবিহ","মহান আল্লাহ তায়ালার ৯৯ নাম অর্থসহ","কিবলা কম্পাস ও কাছের মসজিদ",
    "যাকাত ও ফিতরা হিসাব","সেহরি ও ইফতার reminder (শুধু রমজানে)","Dark / Light / System mode",
-   "Backup: File Manager / Google Drive, রাত ৯টায় auto, Refresh/Restore","Update popup ও app-এর ভিতরে download/install","Developer Info ও বাকি app","English / বাংলা ভাষা","Mid theme","Favourite সূরা, দোয়া ও ৯৯ নাম","আয়াত bookmark ও Continue","Professional audio player: বড় play/pause, waveform, seek, volume, equalizer, sleep timer, mini player, notification media control, background play","Player Premium Theme (Settings থেকে বেছে নেওয়া যায়): সবুজ সোনালি, মধ্যরাত নীল, রাজকীয় বেগুনি, আইভরি সবুজ","আগের জায়গা থেকে play হবে কিনা Settings থেকে বেছে নেওয়া যায়","শেষ backup সময় ও permission সতর্কতা","Playlist, shuffle, auto next, সম্প্রতি শোনা, সময় bookmark, আগের জায়গা থেকে resume","পারা অনুযায়ী সূরা ভাগ ও সূরার পরিচিতি","নিচে Profile-এর জায়গায় Settings; উপরে Notification icon","নতুন কী যোগ হলো (History)"};
+   "Backup: File Manager / Google Drive, রাত ৯টায় auto, Refresh/Restore","Update popup ও app-এর ভিতরে download/install","Developer Info ও বাকি app","English / বাংলা ভাষা","Mid theme","Favourite সূরা, দোয়া ও ৯৯ নাম","আয়াত bookmark ও Continue","Professional audio player: বড় play/pause, waveform, seek, volume, equalizer, sleep timer, mini player, notification media control, background play","Player Premium Theme (Settings থেকে বেছে নেওয়া যায়): সবুজ সোনালি, মধ্যরাত নীল, রাজকীয় বেগুনি, আইভরি সবুজ","আগের জায়গা থেকে play হবে কিনা Settings থেকে বেছে নেওয়া যায়","শেষ backup সময় ও permission সতর্কতা","Playlist, shuffle, auto next, সম্প্রতি শোনা, সময় bookmark, আগের জায়গা থেকে resume","পারা অনুযায়ী সূরা ভাগ ও সূরার পরিচিতি","নিচে Profile-এর জায়গায় Settings; উপরে Notification icon","নতুন কী যোগ হলো (History)","নবীজি (সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম)-এর জীবনী — জন্ম থেকে ওফাত, অধ্যায় অনুযায়ী A-Z","ইসলামের পাঁচ স্তম্ভ — tap করলেই সংক্ষিপ্ত বিবরণ","রমজান ক্যালেন্ডার তিন ভাগে: রহমত, মাগফিরাত ও নাজাতের ১০ দিন করে","Download করা সূরার list ও Playlist page — offline তিলাওয়াত"};
   for(int i=0;i<f.length;i++){LinearLayout r=row();r.setPadding(dp(2),dp(7),dp(2),dp(7));
    r.addView(new Icon("check",ACC));
    r.addView(tv("  "+Prayer.bn(i+1)+". "+f[i],15,TX,false),new LinearLayout.LayoutParams(0,-2,1));
