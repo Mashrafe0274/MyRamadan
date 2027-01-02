@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="6.6";
+ static final String VERSION="6.7";
  String screen="home"; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -22,6 +22,7 @@ public class MainActivity extends Activity implements SensorEventListener{
  int audioSurah=0; boolean audioFromPlaylist=false; android.media.session.MediaSession mediaSession;
  android.media.audiofx.Equalizer equalizer; Runnable sleepRunnable; int sleepMinutes=0;
  WaveView waveView; TextView ayahNowTxt; ProgressBar audioLoading; int juzFilter=0;
+ TextView audioTimeCur,audioTimeDur; PlayerArtView playerArt;
  static final String[][] RECITERS={{"ar.alafasy","Mishary Rashid Alafasy"},{"ar.abdulbasitmurattal","Abdul Basit Abdul Samad"}};
  static final int[][] JUZ_START={{1,1},{2,142},{2,253},{3,93},{4,24},{4,148},{5,82},{6,111},{7,88},{8,41},{9,93},{11,6},{12,53},{15,1},{17,1},{18,75},{21,1},{23,1},{25,21},{27,56},{29,46},{33,31},{36,28},{39,32},{41,47},{46,1},{51,31},{58,1},{67,1},{78,1}};
  String reciterName(){String r=P.getString("reciter","ar.alafasy");
@@ -430,13 +431,14 @@ public class MainActivity extends Activity implements SensorEventListener{
   GradientDrawable shellBg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
    dark?new int[]{0xFF07271D,0xFF041A13,0xFF03130E}:new int[]{0xFFFFF8EA,0xFFF6F1E6,0xFFEEF2E2});
   shell.setBackground(shellBg);
-  shell.addView(header(scr));
+  boolean fullPlayer=scr.equals("player");
+  if(!fullPlayer)shell.addView(header(scr));
   scroll=new ScrollView(this);scroll.setFillViewport(true);
   page=col();page.setPadding(0,dp(2),0,dp(36));scroll.setClipToPadding(false);
   scroll.addView(page);
   shell.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
   View mini=miniPlayer(scr);if(mini!=null)shell.addView(mini);
-  shell.addView(bottomNav(scr));
+  if(!fullPlayer)shell.addView(bottomNav(scr));
   root.removeAllViews();root.addView(shell);
   switch(scr){
    case "calendar":pageCalendar();break;
@@ -444,6 +446,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    case "quran":pageQuran();break;
    case "hadith":pageHadith();break;
    case "surah":pageSurah();break;
+   case "player":pagePlayer();break;
    case "dua":pageDua();break;
    case "qibla":pageQibla();break;
    case "notifications":pageNotifications();break;
@@ -460,7 +463,15 @@ public class MainActivity extends Activity implements SensorEventListener{
    case "history":pageHistory();break;
    default:pageHome();
   }
-  scroll.post(()->scroll.scrollTo(0,keepScroll));
+  if(keepScroll>0){final String fs=scr;final int fy=keepScroll;
+   // Back must land exactly where the user was (e.g. the same surah in
+   // the list) — re-apply after layout in case the first scroll clamped
+   // before the long list was measured. Never yank a user who scrolled on.
+   scroll.post(()->scroll.scrollTo(0,fy));
+   for(long d:new long[]{80,250})H.postDelayed(()->{
+    if(screen.equals(fs)&&scroll!=null&&scroll.getScrollY()<fy-dp(4))
+     scroll.scrollTo(0,fy);},d);}
+  else scroll.post(()->scroll.scrollTo(0,keepScroll));
   // smooth page transition: content only (header + bottom nav stay still),
   // no stagger flash, and silent refreshes never re-animate
   if(!silent){
@@ -1273,7 +1284,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    box.addView(tv(names.toString(),13.5f,MUT,false));
    LinearLayout pr=row();
    Button playAll=btn("▶ "+L("Playlist চালান","Play playlist"),true);
-   playAll.setOnClickListener(v->playSurahByNumber(pl.get(0),true));
+   playAll.setOnClickListener(v->openPlayer(pl.get(0),true));
    Button clearPl=btn(L("Playlist মুছুন","Clear"),false);
    clearPl.setOnClickListener(v->{saveCsv("playlist_surahs",new ArrayList<>());show("quran",false,true);});
    pr.addView(playAll,new LinearLayout.LayoutParams(0,-2,1.4f));
@@ -1305,8 +1316,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    TextView ar=tv(s.ar,19,GOLD,false);r.addView(ar);
    LinearLayout playB=iconCircle("play",GOLD,0xFF1C2A1A,46);
    playB.setContentDescription(L("তিলাওয়াত শুনুন","Listen"));
-   playB.setOnClickListener(v->{audioPlayIcon=null;audioState=null;audioSeek=null;audioTime=null;
-    toggleSurahAudio(s);toast(L("তিলাওয়াত load হচ্ছে…","Loading recitation…"));});
+   playB.setOnClickListener(v->openPlayer(s.n,false));
    r.addView(playB);
    cd.addView(r);
    final int n=s.n;cd.setOnClickListener(v->{curSurah=n;show("surah",true);});
@@ -1448,6 +1458,8 @@ public class MainActivity extends Activity implements SensorEventListener{
    pc.addView(actions);
    Button moreBtn=btn(L("Player option — reciter, speed, volume, sleep timer","Player options — reciter, speed, volume, sleep timer"),false);
    moreBtn.setOnClickListener(v->playerOptions(s));pc.addView(moreBtn);
+   Button fullBtn=btn(L("বড় player page খুলুন","Open full player page"),true);
+   fullBtn.setOnClickListener(v->openPlayer(s.n,false));pc.addView(fullBtn);
    box.addView(pc);
    // surah introduction (meaning / type / juz) — no unverified shane nuzul
    LinearLayout intro=surahSection("star",L("সূরার পরিচিতি","About this surah"),L("অর্থ, ধরন ও পারা","Meaning, type & juz"),GOLD);
@@ -1509,6 +1521,233 @@ public class MainActivity extends Activity implements SensorEventListener{
    startAudioTicker();
   });
  }
+
+ // ---------- full player page (own design, screenshot-style layout) ----------
+ void refreshAudioPage(){show(screen.equals("player")?"player":"surah",false,true);}
+ void openPlayer(int n,boolean fromPlaylist){
+  if(n<1||n>114)return;
+  curSurah=n;
+  boolean same=player!=null&&audioSurah==n;
+  if(!same)audioFromPlaylist=fromPlaylist;
+  show("player",true);
+  if(surahs==null){loadQuran(()->{if(screen.equals("player")){show("player",false,true);
+    if(player==null||audioSurah!=n)toggleSurahAudio(surahs.get(n-1));}});return;}
+  if(!same)toggleSurahAudio(surahs.get(n-1));
+  else if(audioPrepared&&!audioPlaying())toggleSurahAudio(surahs.get(n-1));
+ }
+ class PlayerArtView extends View{Surah s;float frac=0;boolean playing=false;
+  PlayerArtView(Surah s){super(MainActivity.this);this.s=s;}
+  protected void onMeasure(int w,int h){
+   int sw=getResources().getDisplayMetrics().widthPixels;
+   int size=Math.min(dp(312),sw-dp(64));setMeasuredDimension(size,size);}
+  protected void onDraw(Canvas cv){
+   float W=getWidth(),Hh=getHeight(),cx=W/2,cy=Hh/2,r=Math.min(W,Hh)/2-dp(8);
+   Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+   // soft shadow + gold ring track + progress arc
+   p.setColor(dark?0x66000000:0x33B9C4A8);cv.drawCircle(cx,cy+dp(7),r,p);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(3));p.setStrokeCap(Paint.Cap.ROUND);
+   p.setColor(dark?0xFF2A5B44:0xFFD8DEC9);cv.drawCircle(cx,cy,r,p);
+   p.setColor(GOLD);cv.drawArc(cx-r,cy-r,cx+r,cy+r,-90,360*Math.max(0,Math.min(1,frac)),false,p);
+   // round artwork: emerald-to-night gradient, own design
+   float ir=r-dp(9);
+   Path clip=new Path();clip.addCircle(cx,cy,ir,Path.Direction.CW);
+   cv.save();cv.clipPath(clip);
+   p.setStyle(Paint.Style.FILL);
+   p.setShader(new LinearGradient(cx-ir,cy-ir,cx+ir,cy+ir,
+    dark?new int[]{0xFF14532D,0xFF0B3527,0xFF041A13}:new int[]{0xFF2C5B44,0xFF1E4636,0xFF0B3527},
+    null,Shader.TileMode.CLAMP));
+   cv.drawCircle(cx,cy,ir,p);p.setShader(null);
+   // star pattern
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f);p.setColor(0x2EC9A44C);
+   int step=dp(46);
+   for(int gx=(int)(cx-ir);gx<cx+ir+step;gx+=step)for(int gy=(int)(cy-ir);gy<cy+ir+step;gy+=step){
+    Path st=new Path();
+    for(int i=0;i<16;i++){float rr=i%2==0?dp(19):dp(8);double a=Math.PI*i/8;
+     float x=gx+(float)(rr*Math.cos(a)),y=gy+(float)(rr*Math.sin(a));
+     if(i==0)st.moveTo(x,y);else st.lineTo(x,y);}
+    st.close();cv.drawPath(st,p);}
+   // crescent + star
+   p.setStyle(Paint.Style.FILL);p.setColor(GOLD);
+   Path cres=new Path();cres.addCircle(cx+ir*0.34f,cy-ir*0.52f,ir*0.20f,Path.Direction.CW);
+   Path cut=new Path();cut.addCircle(cx+ir*0.44f,cy-ir*0.60f,ir*0.17f,Path.Direction.CW);
+   cres.op(cut,Path.Op.DIFFERENCE);cv.drawPath(cres,p);
+   Path star=new Path();
+   for(int i=0;i<10;i++){float rr=i%2==0?ir*0.075f:ir*0.032f;double a=-Math.PI/2+i*Math.PI/5;
+    float x=cx+ir*0.58f+(float)(rr*Math.cos(a)),y=cy-ir*0.66f+(float)(rr*Math.sin(a));
+    if(i==0)star.moveTo(x,y);else star.lineTo(x,y);}
+   star.close();cv.drawPath(star,p);
+   // mosque silhouette along the bottom
+   p.setColor(dark?0xCC03130E:0xCC06231B);
+   float base=cy+ir;
+   cv.drawRect(cx-ir,base-ir*0.30f,cx+ir,base,p);
+   Path dome=new Path();dome.moveTo(cx-ir*0.34f,base-ir*0.30f);
+   dome.cubicTo(cx-ir*0.34f,base-ir*0.62f,cx-ir*0.10f,base-ir*0.66f,cx,base-ir*0.80f);
+   dome.cubicTo(cx+ir*0.10f,base-ir*0.66f,cx+ir*0.34f,base-ir*0.62f,cx+ir*0.34f,base-ir*0.30f);
+   dome.close();cv.drawPath(dome,p);
+   cv.drawRect(cx-ir*0.78f,base-ir*0.78f,cx-ir*0.66f,base-ir*0.30f,p);
+   cv.drawRect(cx+ir*0.66f,base-ir*0.78f,cx+ir*0.78f,base-ir*0.30f,p);
+   Path md1=new Path();md1.moveTo(cx-ir*0.82f,base-ir*0.78f);md1.lineTo(cx-ir*0.72f,base-ir*0.98f);
+   md1.lineTo(cx-ir*0.62f,base-ir*0.78f);md1.close();cv.drawPath(md1,p);
+   Path md2=new Path();md2.moveTo(cx+ir*0.62f,base-ir*0.78f);md2.lineTo(cx+ir*0.72f,base-ir*0.98f);
+   md2.lineTo(cx+ir*0.82f,base-ir*0.78f);md2.close();cv.drawPath(md2,p);
+   // lit windows
+   p.setColor(0xFFE3C878);
+   cv.drawRoundRect(cx-ir*0.055f,base-ir*0.24f,cx+ir*0.055f,base-ir*0.04f,ir*0.05f,ir*0.05f,p);
+   cv.drawCircle(cx-ir*0.72f,base-ir*0.62f,ir*0.028f,p);
+   cv.drawCircle(cx+ir*0.72f,base-ir*0.62f,ir*0.028f,p);
+   // Arabic surah name in the middle
+   Paint tp=new Paint(Paint.ANTI_ALIAS_FLAG);tp.setColor(0xFFF3EBD8);
+   tp.setTextAlign(Paint.Align.CENTER);
+   if(ARAB!=null)tp.setTypeface(ARAB);
+   tp.setTextSize(dp(40));
+   cv.drawText(s.ar,cx,cy-ir*0.02f,tp);
+   tp.setColor(GOLD);if(SEMIB!=null)tp.setTypeface(SEMIB);tp.setTextSize(dp(14));
+   cv.drawText(L("সূরা ","Surah ")+num(s.n)+" • "+num(s.ayahs)+L(" আয়াত"," ayahs"),cx,cy+ir*0.16f,tp);
+   cv.restore();}}
+ void pagePlayer(){
+  page.setPadding(dp(20),dp(6),dp(20),dp(28));
+  if(surahs==null){page.addView(tv(L("কুরআন load হচ্ছে…","Loading Quran…"),15,MUT,false));
+   loadQuran(()->{if(screen.equals("player"))show("player",false,true);});return;}
+  final Surah s=surahs.get(curSurah-1);
+  // top bar: back • label • player options
+  LinearLayout top=row();
+  LinearLayout bk=iconCircle("back",CARD2,ACC,42);bk.setContentDescription(L("পেছনে","Back"));
+  bk.setOnClickListener(v->onBackPressed());top.addView(bk);
+  TextView lab=tv(L("তিলাওয়াত","Recitation"),13,GOLD,true);lab.setGravity(Gravity.CENTER);
+  lab.setLetterSpacing(0.14f);top.addView(lab,new LinearLayout.LayoutParams(0,-2,1));
+  LinearLayout opt=iconCircle("gear",CARD2,ACC,42);
+  opt.setContentDescription(L("Player option","Player options"));
+  opt.setOnClickListener(v->playerOptions(s));top.addView(opt);
+  page.addView(top);
+  // big round artwork with progress ring
+  playerArt=new PlayerArtView(s);
+  LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(-2,-2);
+  alp.gravity=Gravity.CENTER_HORIZONTAL;alp.setMargins(0,dp(18),0,dp(6));
+  playerArt.setLayoutParams(alp);page.addView(playerArt);
+  audioLoading=new ProgressBar(this);audioLoading.setIndeterminate(true);
+  audioLoading.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(GOLD));
+  audioLoading.setVisibility(player!=null&&!audioPrepared&&audioSurah==s.n?View.VISIBLE:View.GONE);
+  LinearLayout.LayoutParams llp=new LinearLayout.LayoutParams(dp(34),dp(34));
+  llp.gravity=Gravity.CENTER_HORIZONTAL;audioLoading.setLayoutParams(llp);page.addView(audioLoading);
+  // sleep timer • title/reciter • favourite
+  LinearLayout tr=row();tr.setPadding(0,dp(8),0,0);
+  LinearLayout slp=iconCircle("clock",sleepMinutes>0?GOLD:CARD2,sleepMinutes>0?0xFF1C2A1A:MUT,46);
+  slp.setContentDescription(L("Sleep timer","Sleep timer"));
+  slp.setOnClickListener(v->pickSleepTimer());tr.addView(slp);
+  LinearLayout tc=col();tc.setPadding(dp(10),0,dp(10),0);
+  TextView ttl=heading("সূরা "+Data.SURAH_BN[s.n-1],21,TX);ttl.setGravity(Gravity.CENTER);
+  ttl.setMaxLines(1);ttl.setSingleLine(true);ttl.setEllipsize(TextUtils.TruncateAt.END);tc.addView(ttl);
+  audioState=tv(reciterName(),13.5f,MUT,false);audioState.setGravity(Gravity.CENTER);tc.addView(audioState);
+  TextView meta=tv(s.en+" • "+num(s.ayahs)+L(" আয়াত"," ayahs")+" • "+L("পারা ","Juz ")+num(juzOf(s.n))
+   +" • "+(s.type.equals("Meccan")?"মাক্কী":"মাদানী"),12.5f,MUT,false);
+  meta.setGravity(Gravity.CENTER);tc.addView(meta);
+  tr.addView(tc,new LinearLayout.LayoutParams(0,-2,1));
+  boolean fav=P.getBoolean("fav_surah_"+s.n,false);
+  LinearLayout fv=iconCircle("heart",fav?GOLD:CARD2,fav?0xFF1C2A1A:MUT,46);
+  fv.setContentDescription(L("Favourite","Favourite"));
+  fv.setOnClickListener(v->{P.edit().putBoolean("fav_surah_"+s.n,!fav).apply();show("player",false,true);});
+  tr.addView(fv);
+  page.addView(tr);
+  // seek bar with current / total time
+  audioSeek=new SeekBar(this);audioSeek.setMax(1000);audioSeek.setProgress(0);
+  audioSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(GOLD));
+  audioSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(GOLD));
+  audioSeek.setPadding(dp(4),dp(20),dp(4),dp(2));
+  audioSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   public void onProgressChanged(SeekBar sb,int pr,boolean user){
+    if(user&&player!=null&&audioPrepared)try{int d0=player.getDuration();
+     if(d0>0&&audioTimeCur!=null)audioTimeCur.setText(fmtMs((int)((long)d0*pr/1000)));}catch(Exception ignored){}}
+   public void onStartTrackingTouch(SeekBar sb){audioSeeking=true;}
+   public void onStopTrackingTouch(SeekBar sb){audioSeeking=false;
+    if(player!=null&&audioPrepared)try{int d0=player.getDuration();
+     if(d0>0)player.seekTo((int)((long)d0*sb.getProgress()/1000));}catch(Exception ignored){}}});
+  page.addView(audioSeek);
+  LinearLayout trow=row();
+  audioTimeCur=tv("০:০০",13,MUT,true);trow.addView(audioTimeCur);
+  ayahNowTxt=tv("",12.5f,ACC,true);ayahNowTxt.setGravity(Gravity.CENTER);
+  trow.addView(ayahNowTxt,new LinearLayout.LayoutParams(0,-2,1));
+  audioTimeDur=tv("০:০০",13,MUT,true);trow.addView(audioTimeDur);
+  page.addView(trow);
+  waveView=null;audioTime=null;
+  // transport: repeat • prev • big play/pause • next • shuffle
+  LinearLayout controls=row();controls.setGravity(Gravity.CENTER);controls.setPadding(0,dp(16),0,dp(2));
+  boolean rep=P.getBoolean("audio_repeat",false);
+  LinearLayout rp=iconCircle("repeat",rep?GOLD:CARD2,rep?0xFF1C2A1A:ACC,52);
+  rp.setContentDescription("Repeat");
+  rp.setOnClickListener(v->{boolean nv=!P.getBoolean("audio_repeat",false);
+   P.edit().putBoolean("audio_repeat",nv).apply();
+   if(player!=null)try{player.setLooping(nv);}catch(Exception ignored){}
+   toast(nv?L("Repeat চালু","Repeat on"):L("Repeat বন্ধ","Repeat off"));show("player",false,true);});
+  controls.addView(rp);addGapH(controls,10);
+  LinearLayout pv=iconCircle("prev",CARD2,ACC,56);pv.setContentDescription(L("আগের সূরা","Previous surah"));
+  pv.setOnClickListener(v->{if(s.n>1)playSurahByNumber(s.n-1,false);
+   else toast(L("এটাই প্রথম সূরা","This is the first surah"));});
+  controls.addView(pv);addGapH(controls,10);
+  Button play=btn(audioPlaying()&&audioSurah==s.n?"❚❚":"▶",true);
+  play.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,34);
+  LinearLayout.LayoutParams playLp=new LinearLayout.LayoutParams(dp(92),dp(92));
+  playLp.setMargins(dp(6),0,dp(6),0);play.setLayoutParams(playLp);
+  play.setBackground(round(GOLD,46,0));play.setElevation(dp(9));
+  play.setContentDescription(L("Play / Pause","Play / Pause"));
+  audioPlayIcon=play;
+  play.setOnClickListener(v->toggleSurahAudio(s));
+  controls.addView(play);addGapH(controls,10);
+  LinearLayout nx=iconCircle("next",CARD2,ACC,56);nx.setContentDescription(L("পরের সূরা","Next surah"));
+  nx.setOnClickListener(v->{if(s.n<114)playSurahByNumber(s.n+1,false);
+   else toast(L("এটাই শেষ সূরা","This is the last surah"));});
+  controls.addView(nx);addGapH(controls,10);
+  boolean sh=P.getBoolean("audio_shuffle",false);
+  LinearLayout sf=iconCircle("shuffle",sh?GOLD:CARD2,sh?0xFF1C2A1A:ACC,52);
+  sf.setContentDescription("Shuffle");
+  sf.setOnClickListener(v->{boolean nv=!P.getBoolean("audio_shuffle",false);
+   P.edit().putBoolean("audio_shuffle",nv).apply();
+   toast(nv?L("Shuffle চালু","Shuffle on"):L("Shuffle বন্ধ","Shuffle off"));show("player",false,true);});
+  controls.addView(sf);
+  page.addView(controls);
+  // -10s • speed • +10s
+  LinearLayout sub=row();sub.setGravity(Gravity.CENTER);sub.setPadding(0,dp(14),0,0);
+  LinearLayout bk10=iconCircle("rewind",CARD2,ACC,52);
+  bk10.setContentDescription(L("১০ সেকেন্ড পিছনে","Back 10 seconds"));
+  bk10.setOnClickListener(v->seekAudio(-10000));sub.addView(bk10);
+  TextView bkLab=tv(L("১০","10"),12,MUT,true);bkLab.setPadding(dp(4),0,0,0);sub.addView(bkLab);
+  float curSp=P.getFloat("audio_speed",1f);
+  TextView spChip=chip((curSp==1f?"1.0":String.valueOf(curSp))+"x",true);
+  spChip.setContentDescription(L("Speed বদলান","Change speed"));
+  spChip.setOnClickListener(v->{float[] speeds={0.75f,1f,1.25f,1.5f};float cur=P.getFloat("audio_speed",1f);
+   float nv=1f;for(int i=0;i<speeds.length;i++)if(speeds[i]==cur)nv=speeds[(i+1)%speeds.length];
+   P.edit().putFloat("audio_speed",nv).apply();
+   if(player!=null&&audioPrepared)try{player.setPlaybackParams(player.getPlaybackParams().setSpeed(nv));}catch(Exception e){}
+   toast("Speed "+nv+"x");show("player",false,true);});
+  LinearLayout.LayoutParams spLp=new LinearLayout.LayoutParams(-2,-2);
+  spLp.setMargins(dp(26),0,dp(26),0);spChip.setLayoutParams(spLp);sub.addView(spChip);
+  TextView fwLab=tv(L("১০","10"),12,MUT,true);fwLab.setPadding(0,0,dp(4),0);sub.addView(fwLab);
+  LinearLayout fw10=iconCircle("forward",CARD2,ACC,52);
+  fw10.setContentDescription(L("১০ সেকেন্ড সামনে","Forward 10 seconds"));
+  fw10.setOnClickListener(v->seekAudio(10000));sub.addView(fw10);
+  page.addView(sub);
+  // download • playlist • read surah
+  LinearLayout actions=row();actions.setPadding(0,dp(18),0,0);
+  actions.addView(playerAction("download","Download",false,v->downloadSurah(s)),
+   new LinearLayout.LayoutParams(0,-2,1));
+  java.util.List<Integer> plNow=csvInts("playlist_surahs");
+  actions.addView(playerAction("list","Playlist",plNow.contains(s.n),
+   v->{java.util.List<Integer> pl2=csvInts("playlist_surahs");
+    if(pl2.contains(s.n)){pl2.remove((Integer)s.n);toast(L("Playlist থেকে বাদ","Removed from playlist"));}
+    else{pl2.add(s.n);toast(L("Playlist-এ যোগ হয়েছে ✓","Added to playlist ✓"));}
+    saveCsv("playlist_surahs",pl2);show("player",false,true);}),
+   new LinearLayout.LayoutParams(0,-2,1));
+  actions.addView(playerAction("book",L("সূরা পড়ুন","Read surah"),false,
+   v->{curSurah=s.n;show("surah",true);}),new LinearLayout.LayoutParams(0,-2,1));
+  page.addView(actions);
+  startAudioTicker();
+ }
+ void pickSleepTimer(){
+  String[] items={L("বন্ধ","Off"),num(5)+" "+L("মিনিট","min"),num(10)+" "+L("মিনিট","min"),
+   num(15)+" "+L("মিনিট","min"),num(30)+" "+L("মিনিট","min"),num(60)+" "+L("মিনিট","min")};
+  int[] mins={0,5,10,15,30,60};
+  dlg().setTitle(L("Sleep timer","Sleep timer"))
+   .setItems(items,(d,w)->{setSleepTimer(mins[w]);if(screen.equals("player"))show("player",false,true);})
+   .setNegativeButton(L("বন্ধ","Close"),null).show();}
  LinearLayout playerAction(String icon,String label,boolean sel,View.OnClickListener cl){
   LinearLayout l=col();l.setGravity(Gravity.CENTER);l.setPadding(dp(2),dp(6),dp(2),dp(6));
   l.setContentDescription(label);
@@ -1524,7 +1763,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   // reciter (only verified whole-surah sources)
   box.addView(heading(L("Reciter","Reciter"),16,TX));
   for(String[] rc:RECITERS){TextView ch=chip(rc[1],rc[0].equals(P.getString("reciter","ar.alafasy")));
-   ch.setOnClickListener(v->{stopAudio();P.edit().putString("reciter",rc[0]).apply();show("surah",false,true);});
+   ch.setOnClickListener(v->{stopAudio();P.edit().putString("reciter",rc[0]).apply();refreshAudioPage();});
    box.addView(ch);}
   // speed + auto next
   box.addView(heading(L("Speed","Speed"),16,TX));
@@ -1532,10 +1771,10 @@ public class MainActivity extends Activity implements SensorEventListener{
   for(float sp:new float[]{0.75f,1f,1.25f,1.5f}){TextView ch=chip(sp+"x",P.getFloat("audio_speed",1f)==sp);
    ch.setOnClickListener(v->{P.edit().putFloat("audio_speed",sp).apply();
     if(player!=null&&audioPrepared)try{player.setPlaybackParams(player.getPlaybackParams().setSpeed(sp));}catch(Exception e){}
-    show("surah",false,true);});srow.addView(ch);}
+    refreshAudioPage();});srow.addView(ch);}
   box.addView(srow);
   TextView anChip=chip(L("পরের সূরা নিজে চলবে","Auto next surah"),P.getBoolean("audio_autonext",true));
-  anChip.setOnClickListener(v->{P.edit().putBoolean("audio_autonext",!P.getBoolean("audio_autonext",true)).apply();show("surah",false,true);});
+  anChip.setOnClickListener(v->{P.edit().putBoolean("audio_autonext",!P.getBoolean("audio_autonext",true)).apply();refreshAudioPage();});
   box.addView(anChip);
   // volume
   box.addView(heading(L("Volume","Volume"),16,TX));
@@ -1554,7 +1793,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout erow=row();
   for(String eq:new String[]{"Normal","Bass","Voice","Treble"}){
    TextView ch=chip(eq,eq.equals(P.getString("audio_eq","Normal")));
-   ch.setOnClickListener(v->{P.edit().putString("audio_eq",eq).apply();applyEqualizer();show("surah",false,true);});
+   ch.setOnClickListener(v->{P.edit().putString("audio_eq",eq).apply();applyEqualizer();refreshAudioPage();});
    erow.addView(ch);}
   box.addView(erow);
   // sleep timer
@@ -1562,7 +1801,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout slrow=row();
   for(int m:new int[]{0,5,10,15,30,60}){final int mm=m;
    TextView ch=chip(m==0?L("বন্ধ","Off"):num(m)+" "+L("মিনিট","min"),sleepMinutes==m);
-   ch.setOnClickListener(v->{setSleepTimer(mm);show("surah",false,true);});
+   ch.setOnClickListener(v->{setSleepTimer(mm);refreshAudioPage();});
    slrow.addView(ch);}
   box.addView(slrow);
   // time bookmark + font size
@@ -1572,7 +1811,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   Button bmSave=btn(L("সময় bookmark","Bookmark time"),false);
   bmSave.setOnClickListener(v->{if(player!=null&&audioPrepared&&audioSurah==s.n){
     P.edit().putInt("audio_bm_"+s.n,player.getCurrentPosition()).apply();
-    toast(L("সময় bookmark হয়েছে ✓","Time bookmarked ✓"));show("surah",false,true);}
+    toast(L("সময় bookmark হয়েছে ✓","Time bookmarked ✓"));refreshAudioPage();}
    else toast(L("আগে তিলাওয়াত চালান","Play the recitation first"));});
   tools2.addView(bmSave,new LinearLayout.LayoutParams(0,-2,1));
   if(bmMs>0){Button bmGo=btn("▶ "+fmtMs(bmMs),false);
@@ -1580,8 +1819,8 @@ public class MainActivity extends Activity implements SensorEventListener{
     else{P.edit().putInt("audio_resume_"+s.n,bmMs).apply();toggleSurahAudio(s);}});
    tools2.addView(bmGo,new LinearLayout.LayoutParams(0,-2,0.8f));}
   Button fminus=btn("A−",false),fplus=btn("A＋",false);
-  fminus.setOnClickListener(v->{P.edit().putFloat("quran_font",Math.max(20f,P.getFloat("quran_font",27f)-2)).apply();show("surah",false,true);});
-  fplus.setOnClickListener(v->{P.edit().putFloat("quran_font",Math.min(40f,P.getFloat("quran_font",27f)+2)).apply();show("surah",false,true);});
+  fminus.setOnClickListener(v->{P.edit().putFloat("quran_font",Math.max(20f,P.getFloat("quran_font",27f)-2)).apply();refreshAudioPage();});
+  fplus.setOnClickListener(v->{P.edit().putFloat("quran_font",Math.min(40f,P.getFloat("quran_font",27f)+2)).apply();refreshAudioPage();});
   tools2.addView(fminus,new LinearLayout.LayoutParams(0,-2,0.6f));
   tools2.addView(fplus,new LinearLayout.LayoutParams(0,-2,0.6f));
   box.addView(tools2);
@@ -1626,6 +1865,9 @@ public class MainActivity extends Activity implements SensorEventListener{
      if(audioSeek!=null&&!audioSeeking)audioSeek.setProgress((int)(frac*1000));
      if(waveView!=null){waveView.frac=frac;waveView.invalidate();}
      if(audioTime!=null)audioTime.setText(fmtMs(pos)+" / "+fmtMs(d)+"  •  −"+fmtMs(d-pos));
+     if(audioTimeCur!=null)audioTimeCur.setText(fmtMs(pos));
+     if(audioTimeDur!=null)audioTimeDur.setText(fmtMs(d));
+     if(playerArt!=null){playerArt.frac=frac;playerArt.playing=audioPlaying();playerArt.invalidate();}
      if(ayahNowTxt!=null&&audioSurah>0&&surahs!=null){
       int ay=Math.max(1,Math.min(surahs.get(audioSurah-1).ayahs,
        (int)(frac*surahs.get(audioSurah-1).ayahs)+1));
@@ -1648,7 +1890,7 @@ public class MainActivity extends Activity implements SensorEventListener{
     p.setStrokeWidth(Math.max(3f,bw*0.45f));
     cv.drawLine(x,(h-bh)/2,x,(h+bh)/2,p);}}}
  View miniPlayer(String scr){
-  if(player==null||scr.equals("surah"))return null;
+  if(player==null||scr.equals("surah")||scr.equals("player"))return null;
   LinearLayout m=row();m.setBackground(round(dark?0xFF0B3527:0xFFE9EFE0,22,GOLD));
   m.setElevation(dp(6));m.setPadding(dp(14),dp(8),dp(8),dp(8));
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
@@ -1668,7 +1910,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   Button close=btn("✕",false);close.setLayoutParams(new LinearLayout.LayoutParams(dp(52),dp(52)));
   close.setOnClickListener(v->{stopAudio();show(screen,false,true);});
   m.addView(close);
-  m.setOnClickListener(v->{if(audioSurah>0){curSurah=audioSurah;show("surah",true);}});
+  m.setOnClickListener(v->{if(audioSurah>0){curSurah=audioSurah;show("player",true);}});
   return m;}
  void toggleCurrentAudio(){
   if(player==null||!audioPrepared)return;
@@ -1678,9 +1920,9 @@ public class MainActivity extends Activity implements SensorEventListener{
  void playSurahByNumber(int n,boolean fromPlaylist){
   if(n<1||n>114||surahs==null)return;
   audioFromPlaylist=fromPlaylist;curSurah=n;
-  if(screen.equals("surah"))show("surah",false,true);
+  if(screen.equals("surah")||screen.equals("player"))show(screen,false,true);
   toggleSurahAudio(surahs.get(n-1));
-  if(!screen.equals("surah"))show(screen,false,true);}
+  if(!screen.equals("surah")&&!screen.equals("player"))show(screen,false,true);}
  void applyVolume(){if(player!=null)try{float v=P.getInt("audio_volume",100)/100f;
   player.setVolume(v,v);}catch(Exception ignored){}}
  void applyEqualizer(){
@@ -2300,6 +2542,9 @@ public class MainActivity extends Activity implements SensorEventListener{
   hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
   LinearLayout c=styledCard(CARD,LINE);
   String[] items={
+   L("সূরায় Play চাপলেই বড় full player page খুলবে: বড় গোল ছবি, নাম, seek bar সময়সহ, আগের/পরের সূরা, বড় play/pause, repeat, ±১০ সেকেন্ড, speed, favourite ও Download — সব button কাজ করবে","Tapping Play on a surah opens a full player page: big round artwork, name, seek bar with times, previous/next, big play/pause, repeat, ±10 seconds, speed, favourite and Download — every button works"),
+   L("Player থেকে Back গেলে সূরার list-এর ঠিক ওই সূরার জায়গাতেই ফিরবে — উপরে বা নিচে নয়","Back from the player returns to the exact same surah in the list — not top or bottom"),
+   L("Mini player-এ tap করলেও full player page খুলবে; Back দিলে আগের page-এ ফিরবে, তিলাওয়াত চলতেই থাকবে","Tapping the mini player also opens the full player; Back returns, recitation keeps playing"),
    L("উপরে My Ramadan পুরো নাম — আর কাটা নয়; ছোট screen-এও পুরো দেখাবে","Full My Ramadan name on top — never truncated, even on small screens"),
    L("ইবাদত page-এ তাসবিহ, দোয়া, ৯৯ নাম, যাকাত হিসাব ও কিবলার button প্রথম screen-এই — page আর খালি নয়","Ibadah buttons (tasbih, dua, 99 Names, zakat, qibla) on the first screen — page no longer empty"),
    L("ছোট page-এ বড় খালি hero আর হবে না; Calendar-এর লেখা ডানদিকে ঢাকা পড়বে না","No giant empty hero on short pages; Calendar text no longer covered at the right edge"),
