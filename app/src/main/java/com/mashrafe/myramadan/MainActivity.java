@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="6.3";
+ static final String VERSION="6.4";
  String screen="home"; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -2206,6 +2206,9 @@ public class MainActivity extends Activity implements SensorEventListener{
   hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
   LinearLayout c=styledCard(CARD,LINE);
   String[] items={
+   L("Backup folder-এ একটাই backup file — প্রতিবার একই file-এ overwrite, নতুন timestamp file নয়, তাই Google Drive-এ বারবার upload notification আসবে না ইনশাআল্লাহ","One single backup file — overwritten in place every time, no new timestamped files, so no repeated Drive upload notifications"),
+   L("একই file-এর ভিতরে আগের ভালো backup ও নতুন backup দুই slot-এ checksumসহ — লেখা fail হলে আগের ভালো backup থেকে restore করা যাবে","Previous good and new backup kept as two checksummed slots in the one file — a failed write still restores the previous good backup"),
+   L("পুরোনো timestamp backup file থেকেও Restore কাজ করবে; প্রথম সফল backup-এর পর পুরোনো file সরিয়ে একটাই file থাকবে","Restore still works from old timestamped backup files; after the first successful backup only the one file remains"),
    L("Professional audio player: বড় play/pause, waveform, volume, equalizer, sleep timer, mini player, lock screen ও background play","Professional audio player with waveform, volume, equalizer, sleep timer, mini player, lock screen & background play"),
    L("Playlist, shuffle, auto next, সম্প্রতি শোনা, সময় bookmark ও resume","Playlist, shuffle, auto next, recently played, time bookmark & resume"),
    L("পারা অনুযায়ী সূরা ভাগ ও সূরার পরিচিতি","Surahs grouped by juz with surah introduction"),

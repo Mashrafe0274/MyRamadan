@@ -28,15 +28,35 @@ import java.util.TimeZone;
 import org.json.JSONObject;
 
 /**
- * New backup system (v5.1): one SAF folder chosen once (File Manager or
- * Google Drive), persistable permission, automatic backup every day at
- * 9:00 pm Asia/Dhaka even when the app is closed (AlarmManager +
- * AlarmReceiver, no notification), Change Folder / Refresh / Restore,
- * clear last-backup time, corruption guard (validate + SHA-256 checksum +
- * read-back verify + rollback to the previous good file), and a visible
- * warning if the folder permission is lost.
+ * Backup system: one SAF folder chosen once (File Manager or Google
+ * Drive), persistable permission, automatic backup every day at 9:00 pm
+ * Asia/Dhaka even when the app is closed (AlarmManager + AlarmReceiver,
+ * no notification), Change Folder / Refresh / Restore, clear
+ * last-backup time, and a visible warning if the folder permission is
+ * lost.
  *
- * Restore validates the whole file BEFORE touching current data, so a
+ * Single-file overwrite (v6.4): the folder holds ONE backup file
+ * (my-ramadan-backup.json). Every backup (manual Refresh and the daily
+ * 9:00 pm auto backup) overwrites that same file in place -- no new
+ * timestamped file is created and nothing is deleted, so Google Drive
+ * does not raise a fresh upload notification every time. Inside the
+ * file are two slots, one JSON object per line: the previous good
+ * backup first, then the new backup, then a header line. Each slot
+ * carries its own SHA-256 checksum and is fully validated before it is
+ * written. The previous-good line is written and flushed first, so if
+ * the write is cut short while the new slot is being written, the
+ * previous good slot is still complete and restore-able. After writing,
+ * the file is read back and verified; on any write/verify failure the
+ * previous good backup is rewritten into the same file (rollback) and
+ * last-ok is left untouched.
+ *
+ * Migration: backups written by older versions as timestamped files
+ * (my-ramadan-backup-YYYYMMDD-HHMMSS.json) are still read for Restore,
+ * and the newest valid one becomes the previous-good slot of the
+ * single file. Only after the first verified single-file write are the
+ * old timestamped files removed, leaving exactly one backup file.
+ *
+ * Restore validates the whole backup BEFORE touching current data, so a
  * corrupt backup can never wipe data or cause a crash loop. Backup-folder
  * keys and the profile photo URI are never exported/restored: the folder
  * permission does not travel with the file.
@@ -45,7 +65,7 @@ public class BackupManager {
  static final String FILE_NAME="my-ramadan-backup.json";
  static final String ACTION_AUTO="com.mashrafe.myramadan.AUTO_BACKUP";
  static final int ALARM_CODE=9001;
- static final int MAX_BYTES=5_000_000;
+ static final int MAX_BYTES=12_000_000;
  private static final Object LOCK=new Object();
 
  static SharedPreferences prefs(Context c){return c.getSharedPreferences("ramadan",Context.MODE_PRIVATE);}
@@ -222,8 +242,19 @@ public class BackupManager {
   JSONObject root; List<Object[]> entries=new ArrayList<>(); // key, typed value
  }
 
- /** Full validation. Throws on anything corrupt; touches no data. */
+ /**
+  * Full validation. Throws on anything corrupt; touches no data.
+  * Accepts a plain single backup (old format / export file) and the
+  * two-slot single file: for the two-slot file the newest slot that
+  * passes full validation (checksum included) is used, so a torn write
+  * that damaged the newest slot still restores the previous good slot.
+  */
  static Parsed validate(String json)throws Exception{
+  return validateSingle(newestValidSlot(json));
+ }
+
+ /** Validate one plain backup JSON object. Throws on anything corrupt. */
+ static Parsed validateSingle(String json)throws Exception{
   if(json==null||json.trim().isEmpty())throw new Exception("empty");
   if(json.length()>MAX_BYTES)throw new Exception("too large");
   JSONObject root=new JSONObject(json);
@@ -263,6 +294,95 @@ public class BackupManager {
   }
   if(out.entries.isEmpty())throw new Exception("no usable entries");
   return out;
+ }
+
+
+ // ---------- two-slot single file ----------
+ /**
+  * Build the single-file content: previous-good slot line first, new
+  * slot line second, header line last. JSONObject.toString() never
+  * emits a raw newline, so each slot stays on exactly one line and a
+  * torn write can only damage the line being written.
+  */
+ static String buildContainer(String prevSlot,String newSlot,long generation)throws Exception{
+  JSONObject header=new JSONObject();
+  header.put("app","My Ramadan");header.put("format",3);
+  header.put("kind","two-slot");header.put("generation",generation);
+  StringBuilder b=new StringBuilder();
+  b.append(prevSlot==null?"{\"empty\":true}":prevSlot).append('\n');
+  b.append(newSlot).append('\n');
+  b.append(header.toString()).append('\n');
+  String content=b.toString();
+  // Never write a container we could not restore the new slot from.
+  if(!containsValidSlot(content,slotChecksum(newSlot)))
+   throw new Exception("container check");
+  return content;
+ }
+
+ static String slotChecksum(String slotJson){
+  try{return new JSONObject(slotJson).optString("checksum","");}
+  catch(Exception e){return "";}
+ }
+ static long slotExportedAt(String slotJson){
+  try{return new JSONObject(slotJson).optLong("exported_at",0);}
+  catch(Exception e){return 0;}
+ }
+
+ /** All fully-valid slot JSONs inside {@code content} (may be empty). */
+ static java.util.List<String> validSlots(String content){
+  java.util.List<String> out=new ArrayList<>();
+  if(content==null||content.trim().isEmpty()||content.length()>MAX_BYTES)return out;
+  // Plain single backup (old format / export / import), even if it was
+  // pretty-printed across lines: it is its own only slot.
+  try{
+   JSONObject whole=new JSONObject(content);
+   if(whole.has("data")){validateSingle(content);out.add(content);return out;}
+  }catch(Exception ignored){/* fall through to the two-slot line scan */}
+  for(String line:content.split("\n")){
+   String t=line.trim();
+   if(t.isEmpty()||!t.startsWith("{"))continue;
+   try{
+    JSONObject o=new JSONObject(t);
+    if(!o.has("data"))continue; // header / empty marker
+    validateSingle(t);           // full check incl. checksum
+    out.add(t);
+   }catch(Exception ignored){/* torn or corrupt slot: skip it */}
+  }
+  return out;
+ }
+
+ static boolean containsValidSlot(String content,String checksum){
+  if(checksum==null||checksum.isEmpty())return false;
+  for(String slot:validSlots(content))
+   if(checksum.equals(slotChecksum(slot)))return true;
+  return false;
+ }
+
+ /**
+  * Return the newest fully-valid slot JSON inside {@code content}.
+  * Throws only when no valid slot exists at all.
+  */
+ static String newestValidSlot(String content)throws Exception{
+  String best=null;long bestAt=-1;
+  for(String slot:validSlots(content)){
+   long at=slotExportedAt(slot);
+   if(at>=bestAt){bestAt=at;best=slot;}
+  }
+  if(best==null)throw new Exception("no valid slot");
+  return best;
+ }
+
+ static long containerGeneration(String content){
+  try{
+   for(String line:content.split("\n")){
+    String t=line.trim();
+    if(t.startsWith("{")){
+     JSONObject o=new JSONObject(t);
+     if(o.optInt("format",0)==3)return o.optLong("generation",0);
+    }
+   }
+  }catch(Exception ignored){}
+  return 0;
  }
 
  /** Apply a validated backup. Preserves folder, photo and update state. */
@@ -351,10 +471,11 @@ public class BackupManager {
    }
   }catch(Exception ignored){}
   finally{if(cur!=null)cur.close();}
-  // newest timestamped first; legacy fixed name last
+  // the single backup file first; legacy timestamped files newest first
   out.sort((a,b2)->{
    String x=(String)a[0],y=(String)b2[0];
-   if(x.equals(FILE_NAME))return 1;if(y.equals(FILE_NAME))return -1;
+   if(x.equals(FILE_NAME)&&!y.equals(FILE_NAME))return -1;
+   if(y.equals(FILE_NAME)&&!x.equals(FILE_NAME))return 1;
    return y.compareTo(x);});
   return out;
  }
@@ -389,20 +510,87 @@ public class BackupManager {
    prefs(c).edit().putBoolean("backup_permission_lost",true).apply();
    throw new Exception("permission");
   }
-  Uri file=findBackupFile(c,Uri.parse(folderUri(c)));
-  if(file==null)throw new Exception("not found");
-  return readUri(c,file);
+  java.util.List<Object[]> files=listBackupFiles(c,Uri.parse(folderUri(c)));
+  if(files.isEmpty())throw new Exception("not found");
+  // Single file first, then legacy timestamped files newest first
+  // (migration): the first file holding a valid slot wins, so a
+  // corrupt single file never hides a good old backup.
+  for(Object[] f:files){
+   try{
+    String content=readUri(c,(Uri)f[1]);
+    validate(content); // newest valid slot, checksum checked
+    return content;
+   }catch(Exception ignored){}
+  }
+  throw new Exception("corrupt");
  }
 
  /**
-  * Write the backup now. Returns true only after read-back verification.
-  * On failure the previous good file is restored and last-ok is untouched.
-  * No notification is ever posted.
+  * Overwrite the single backup file with the previous good slot plus
+  * the new slot. The previous-good line is written and flushed first,
+  * so a write cut short mid-way still leaves it complete.
+  */
+ static void writeContainer(Context c,Uri file,String content)throws Exception{
+  OutputStream os=c.getContentResolver().openOutputStream(file,"wt");
+  if(os==null)throw new Exception("cannot open for write");
+  try{
+   String[] lines=content.split("\n",-1);
+   for(int i=0;i<lines.length;i++){
+    if(lines[i].isEmpty()&&i==lines.length-1)break;
+    os.write((lines[i]+"\n").getBytes(StandardCharsets.UTF_8));
+    os.flush();
+   }
+  }finally{os.close();}
+ }
+
+ /**
+  * Read the file back (with retries: Drive's provider can answer with
+  * stale content for a moment) and confirm a valid slot with exactly
+  * the checksum we meant to write is present.
+  */
+ static boolean verifyWritten(Context c,Uri file,String wantChecksum){
+  for(int attempt=0;attempt<5;attempt++){
+   try{
+    if(attempt>0)Thread.sleep(1000L*attempt);
+    String back=readUri(c,file);
+    if(containsValidSlot(back,wantChecksum))return true;
+   }catch(Exception ignored){}
+  }
+  return false;
+ }
+
+ /**
+  * Best-effort rollback after a failed write/verify: put the previous
+  * good backup back into the same single file. With no previous good
+  * backup, a file created by this very attempt is removed again so no
+  * corrupt file is left behind; legacy timestamped files are never
+  * touched here.
+  */
+ static void rollback(Context c,Uri file,String prevSlot,boolean createdHere){
+  if(file==null)return;
+  try{
+   if(prevSlot!=null){
+    writeContainer(c,file,buildContainer(prevSlot,prevSlot,0));
+   }else if(createdHere){
+    try{DocumentsContract.deleteDocument(c.getContentResolver(),file);}
+    catch(Exception ignored){}
+   }
+  }catch(Exception ignored){}
+ }
+
+ /**
+  * Write the backup now into the ONE backup file, overwriting it in
+  * place. No timestamped file is created and (after the one-time
+  * migration cleanup) nothing is deleted, so Drive stays quiet.
+  * Returns true only after read-back verification. On failure the
+  * previous good backup is restored into the same file and last-ok is
+  * untouched. No notification is ever posted.
   */
  static boolean writeBackup(Context c){
   synchronized(LOCK){
    SharedPreferences p=prefs(c);
-   Uri file=null;
+   Uri file=null;boolean createdHere=false;boolean writeStarted=false;
+   String prevSlot=null;
    try{
     p.edit().putLong("backup_last_attempt",System.currentTimeMillis()).apply();
     if(!hasFolder(c)){p.edit().putString("backup_last_status","no_folder").apply();return false;}
@@ -412,48 +600,81 @@ public class BackupManager {
      return false;
     }
     Uri tree=Uri.parse(folderUri(c));
-    String json=buildJson(c);
-    // Drive-safe: write a brand-new timestamped file directly.
-    // Overwriting/renaming fails on Drive's async provider.
-    String stamp=new SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date());
-    String treeId=DocumentsContract.getTreeDocumentId(tree);
-    Uri dir=DocumentsContract.buildDocumentUriUsingTree(tree,treeId);
-    file=DocumentsContract.createDocument(c.getContentResolver(),dir,"application/json",
-     FILE_PREFIX+stamp+".json");
-    if(file==null)throw new Exception("create failed");
-    OutputStream os=c.getContentResolver().openOutputStream(file,"w");
-    if(os==null)throw new Exception("cannot open for write");
-    try{os.write(json.getBytes(StandardCharsets.UTF_8));os.flush();}finally{os.close();}
-    boolean verified=false;
-    for(int attempt=0;attempt<4&&!verified;attempt++){
+    // New data is built and fully validated BEFORE the file is touched.
+    String newSlot=buildJson(c);
+    java.util.List<Object[]> files=listBackupFiles(c,tree);
+    // Find the single file (Drive can hold same-name duplicates: keep
+    // the one with the newest valid slot, extras are migration cleanup)
+    // and the previous good slot, from the single file if possible,
+    // else from the newest valid legacy timestamped backup.
+    java.util.List<Object[]> singles=new ArrayList<>();
+    java.util.List<Object[]> legacy=new ArrayList<>();
+    for(Object[] f:files){
+     if(FILE_NAME.equals(f[0]))singles.add(f);else legacy.add(f);
+    }
+    long prevAt=-1,generation=0;
+    for(Object[] f:singles){
      try{
-      if(attempt>0)Thread.sleep(900L*attempt);
-      String back=readUri(c,file);
-      Parsed parsed=validate(back);
-      verified=sha256(parsed.root.getJSONObject("data").toString())
-       .equals(new JSONObject(json).optString("checksum"));
+      String content=readUri(c,(Uri)f[1]);
+      String slot=newestValidSlot(content);
+      long at=slotExportedAt(slot);
+      if(at>=prevAt){prevAt=at;prevSlot=slot;file=(Uri)f[1];
+       generation=containerGeneration(content);}
      }catch(Exception ignored){}
     }
-    if(!verified){
-     try{DocumentsContract.deleteDocument(c.getContentResolver(),file);}catch(Exception ignored){}
+    if(file==null&&!singles.isEmpty())file=(Uri)singles.get(0)[1];
+    if(prevSlot==null){
+     for(Object[] f:legacy){
+      try{
+       String slot=newestValidSlot(readUri(c,(Uri)f[1]));
+       long at=slotExportedAt(slot);
+       if(at>=prevAt){prevAt=at;prevSlot=slot;}
+       break; // legacy list is newest first; first valid one wins
+      }catch(Exception ignored){}
+     }
+    }
+    String content=buildContainer(prevSlot,newSlot,generation+1);
+    if(file==null){
+     String treeId=DocumentsContract.getTreeDocumentId(tree);
+     Uri dir=DocumentsContract.buildDocumentUriUsingTree(tree,treeId);
+     file=DocumentsContract.createDocument(c.getContentResolver(),dir,
+      "application/json",FILE_NAME);
+     if(file==null)throw new Exception("create failed");
+     createdHere=true;
+    }
+    writeStarted=true;
+    writeContainer(c,file,content);
+    if(!verifyWritten(c,file,slotChecksum(newSlot))){
+     rollback(c,file,prevSlot,createdHere);
      p.edit().putString("backup_last_status","verify_failed").apply();
      return false;
     }
-    // prune: keep newest two, only after verified write
-    try{java.util.List<Object[]> files=listBackupFiles(c,tree);int kept=0;
-     for(Object[] f:files){kept++;
-      if(kept>2)try{DocumentsContract.deleteDocument(c.getContentResolver(),(Uri)f[1]);}catch(Exception ignored){}}
-    }catch(Exception ignored){}
+    // Verified. One-time migration cleanup only: remove legacy
+    // timestamped files and same-name duplicates so exactly one
+    // backup file remains. Later backups create/delete nothing.
+    for(Object[] f:legacy){
+     try{DocumentsContract.deleteDocument(c.getContentResolver(),(Uri)f[1]);}
+     catch(Exception ignored){}
+    }
+    for(Object[] f:singles){
+     if(!f[1].equals(file)){
+      try{DocumentsContract.deleteDocument(c.getContentResolver(),(Uri)f[1]);}
+      catch(Exception ignored){}
+     }
+    }
     long now=System.currentTimeMillis();
     p.edit().putLong("backup_last_ok",now).putLong("auto_backup_last",now)
      .putString("backup_last_status","ok").putBoolean("backup_permission_lost",false).apply();
     return true;
    }catch(SecurityException e){
+    if(writeStarted)rollback(c,file,prevSlot,createdHere);
     p.edit().putBoolean("backup_permission_lost",true)
      .putString("backup_last_status","permission").apply();
     return false;
    }catch(Exception e){
-    // Previous good backups are untouched (new file per backup).
+    // A write that failed half-way must not lose the previous good
+    // backup: rewrite it into the same file before reporting failure.
+    if(writeStarted)rollback(c,file,prevSlot,createdHere);
     p.edit().putString("backup_last_status","failed").apply();
     return false;
    }
