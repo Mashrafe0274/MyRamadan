@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="6.5";
+ static final String VERSION="6.6";
  String screen="home"; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -162,7 +162,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    dark?new int[]{0xFF14532D,0xFF0B3527,0xFF3A2E10}:new int[]{0xFFFFF8EA,0xFFE7EDDA,0xFFF1E3BC});
   hg.setCornerRadius(dp(30));hg.setStroke(dp(1),GOLD);
   f.setBackground(hg);f.setElevation(dp(7));f.setClipToOutline(true);
-  PatternView pv=new PatternView();f.addView(pv,new FrameLayout.LayoutParams(-1,-1));
+  f.setForeground(new PatternDrawable());
   LinearLayout l=col();l.setPadding(dp(20),dp(17),dp(76),dp(17));
   l.addView(heading(title,22,dark?TX:DEEP));
   if(sub!=null&&!sub.isEmpty()){TextView st=tv(sub,13.5f,dark?MUT:0xFF52665A,false);
@@ -182,6 +182,22 @@ public class MainActivity extends Activity implements SensorEventListener{
      float x=cx+(float)(r*Math.cos(a)),y=cy+(float)(r*Math.sin(a));
      if(i==0)pa.moveTo(x,y);else pa.lineTo(x,y);}
     pa.close();cv.drawPath(pa,p);}}}
+ class PatternDrawable extends Drawable{
+  public void draw(Canvas cv){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.4f);
+   p.setColor(dark?0x22C9A44C:0x2E7A9B7E);
+   android.graphics.Rect b=getBounds();int step=dp(54);
+   cv.save();cv.clipRect(b);
+   for(int cx=b.left+step/2;cx<b.right+step;cx+=step)for(int cy=b.top+step/2;cy<b.bottom+step;cy+=step){
+    Path pa=new Path();
+    for(int i=0;i<16;i++){float r=i%2==0?dp(24):dp(10);double a=Math.PI*i/8;
+     float x=cx+(float)(r*Math.cos(a)),y=cy+(float)(r*Math.sin(a));
+     if(i==0)pa.moveTo(x,y);else pa.lineTo(x,y);}
+    pa.close();cv.drawPath(pa,p);}
+   cv.restore();}
+  public void setAlpha(int a){}
+  public void setColorFilter(ColorFilter cf){}
+  public int getOpacity(){return PixelFormat.TRANSLUCENT;}}
  class CrescentView extends View{CrescentView(){super(MainActivity.this);}
   protected void onDraw(Canvas cv){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setColor(GOLD);
    float w=getWidth(),h=getHeight();
@@ -331,7 +347,12 @@ public class MainActivity extends Activity implements SensorEventListener{
      pa.moveTo(18.5f*u,15.5f*u);pa.lineTo(21*u,18*u);pa.lineTo(18.5f*u,20.5f*u);cv.drawPath(pa,p);break;
     case "volume":pa.moveTo(4*u,9*u);pa.lineTo(8*u,9*u);pa.lineTo(14*u,4*u);pa.lineTo(14*u,20*u);pa.lineTo(8*u,15*u);pa.lineTo(4*u,15*u);pa.close();cv.drawPath(pa,p);
      pa.moveTo(17*u,9*u);pa.cubicTo(18.5f*u,11*u,18.5f*u,13*u,17*u,15*u);cv.drawPath(pa,p);break;
-    case "menu":cv.drawLine(4*u,7*u,20*u,7*u,p);cv.drawLine(4*u,12*u,20*u,12*u,p);cv.drawLine(4*u,17*u,20*u,17*u,p);break;
+    case "menu":case "grid":
+     p.setStyle(Paint.Style.FILL);
+     cv.drawRoundRect(4*u,4*u,10.5f*u,10.5f*u,2.2f*u,2.2f*u,p);
+     cv.drawRoundRect(13.5f*u,4*u,20*u,10.5f*u,2.2f*u,2.2f*u,p);
+     cv.drawRoundRect(4*u,13.5f*u,10.5f*u,20*u,2.2f*u,2.2f*u,p);
+     cv.drawRoundRect(13.5f*u,13.5f*u,20*u,20*u,2.2f*u,2.2f*u,p);break;
     case "chevdown":pa.moveTo(6*u,9*u);pa.lineTo(12*u,15*u);pa.lineTo(18*u,9*u);cv.drawPath(pa,p);break;
     case "chevright":pa.moveTo(9*u,5*u);pa.lineTo(15*u,12*u);pa.lineTo(9*u,19*u);cv.drawPath(pa,p);break;
     case "list":cv.drawLine(8*u,6*u,21*u,6*u,p);cv.drawLine(8*u,12*u,21*u,12*u,p);cv.drawLine(8*u,18*u,21*u,18*u,p);
@@ -347,7 +368,7 @@ public class MainActivity extends Activity implements SensorEventListener{
  // ---------- navigation ----------
  void splash(){splashActive=true;
   FrameLayout f=new FrameLayout(this);f.setBackgroundColor(dark?DEEP:BG);
-  PatternView pv=new PatternView();f.addView(pv,new FrameLayout.LayoutParams(-1,-1));
+  f.setForeground(new PatternDrawable());
   LinearLayout l=col();l.setGravity(Gravity.CENTER);l.setPadding(dp(36),0,dp(36),0);
   ImageView im=new ImageView(this);im.setImageResource(R.mipmap.ic_launcher);
   im.setLayoutParams(new LinearLayout.LayoutParams(dp(132),dp(132)));l.addView(im);
@@ -417,9 +438,6 @@ public class MainActivity extends Activity implements SensorEventListener{
   View mini=miniPlayer(scr);if(mini!=null)shell.addView(mini);
   shell.addView(bottomNav(scr));
   root.removeAllViews();root.addView(shell);
-  if(!silent){shell.setAlpha(0f);shell.setTranslationX(back?-dp(36):dp(36));shell.setScaleX(0.99f);shell.setScaleY(0.99f);
-   shell.animate().alpha(1f).translationX(0).scaleX(1f).scaleY(1f).setDuration(320)
-    .setInterpolator(new DecelerateInterpolator()).start();}
   switch(scr){
    case "calendar":pageCalendar();break;
    case "ibadah":pageIbadah();break;
@@ -443,48 +461,56 @@ public class MainActivity extends Activity implements SensorEventListener{
    default:pageHome();
   }
   scroll.post(()->scroll.scrollTo(0,keepScroll));
-  // gentle staggered entrance for page sections
-  for(int i=0;i<page.getChildCount();i++){View ch=page.getChildAt(i);
-   ch.setAlpha(0f);ch.setTranslationY(dp(14));
-   ch.animate().alpha(1f).translationY(0).setDuration(340)
-    .setStartDelay(Math.min(i,8)*45L)
+  // smooth page transition: content only (header + bottom nav stay still),
+  // no stagger flash, and silent refreshes never re-animate
+  if(!silent){
+   page.setAlpha(0f);page.setTranslationX(back?-dp(28):dp(28));
+   page.animate().alpha(1f).translationX(0).setDuration(240)
     .setInterpolator(new DecelerateInterpolator()).start();}
  }
  LinearLayout header(String scr){
-  LinearLayout h=row();h.setPadding(dp(14),dp(12),dp(12),dp(6));
+  LinearLayout h=row();h.setPadding(dp(10),dp(10),dp(10),dp(6));
   boolean main=Arrays.asList("home","calendar","ibadah","quran","hadith","settings").contains(scr);
-  if(!main){LinearLayout b=iconCircle("back",CARD2,ACC,40);
-   b.setOnClickListener(v->onBackPressed());h.addView(b);addGapH(h,8);}
-  FrameLayout logoF=new FrameLayout(this);
-  logoF.setBackground(round(dark?0xFF33523F:0xFFDCE6D2,21,0));
-  logoF.setLayoutParams(new LinearLayout.LayoutParams(dp(42),dp(42)));
-  Icon mi=new Icon("mosque",dark?0xFFF3EBD8:DEEP);
-  FrameLayout.LayoutParams mlp=new FrameLayout.LayoutParams(dp(26),dp(26));
-  mlp.gravity=Gravity.CENTER;logoF.addView(mi,mlp);
-  logoF.setOnClickListener(v->{stack.clear();show("home",false);});
-  h.addView(logoF);
-  LinearLayout tt=col();tt.setPadding(dp(10),0,dp(6),0);
-  TextView title=heading("My Ramadan",18,TX);
+  float widthDp=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density;
+  if(!main){LinearLayout b=iconCircle("back",CARD2,ACC,36);
+   b.setContentDescription(L("পেছনে","Back"));
+   b.setOnClickListener(v->onBackPressed());h.addView(b);}
+  else{
+   FrameLayout logoF=new FrameLayout(this);
+   logoF.setBackground(round(dark?0xFF33523F:0xFFDCE6D2,18,0));
+   logoF.setLayoutParams(new LinearLayout.LayoutParams(dp(36),dp(36)));
+   Icon mi=new Icon("mosque",dark?0xFFF3EBD8:DEEP);
+   FrameLayout.LayoutParams mlp=new FrameLayout.LayoutParams(dp(22),dp(22));
+   mlp.gravity=Gravity.CENTER;logoF.addView(mi,mlp);
+   logoF.setContentDescription("My Ramadan Home");
+   logoF.setOnClickListener(v->{stack.clear();show("home",false);});
+   h.addView(logoF);}
+  LinearLayout tt=col();tt.setPadding(dp(8),0,dp(4),0);
+  TextView title=heading("My Ramadan",16,TX);
+  title.setLetterSpacing(0f);
   title.setMaxLines(1);title.setSingleLine(true);
-  title.setEllipsize(TextUtils.TruncateAt.END);
   tt.addView(title);
   tt.addView(tv("v"+VERSION,12,MUT,false));
   h.addView(tt,new LinearLayout.LayoutParams(0,-2,1));
-  LinearLayout menuB=iconCircle("menu",CARD,ACC,40);menuB.setContentDescription("Menu");
-  menuB.setOnClickListener(v->show("menu",true));h.addView(menuB);addGapH(h,8);
-  LinearLayout srch=iconCircle("search",CARD,ACC,40);srch.setContentDescription(L("খুঁজুন","Search"));
-  srch.setOnClickListener(v->show("search",true));h.addView(srch);addGapH(h,8);
-  LinearLayout bell=iconCircle("bell",CARD,ACC,40);bell.setContentDescription("Notifications");
-  bell.setOnClickListener(v->show("notifications",true));h.addView(bell);addGapH(h,8);
-  LinearLayout loc=row();loc.setBackground(round(CARD,20,LINE));
-  loc.setPadding(dp(10),dp(9),dp(12),dp(9));loc.setElevation(dp(2));
+  // beautiful gold grid button for Menu (no three-line icon)
+  LinearLayout menuB=iconCircle("grid",GOLD,0xFF1C2A1A,36);menuB.setContentDescription("Menu");
+  menuB.setElevation(dp(3));
+  menuB.setOnClickListener(v->show("menu",true));h.addView(menuB);addGapH(h,6);
+  LinearLayout srch=iconCircle("search",CARD,ACC,36);srch.setContentDescription(L("খুঁজুন","Search"));
+  srch.setOnClickListener(v->show("search",true));h.addView(srch);addGapH(h,6);
+  LinearLayout bell=iconCircle("bell",CARD,ACC,36);bell.setContentDescription("Notifications");
+  bell.setOnClickListener(v->show("notifications",true));h.addView(bell);addGapH(h,6);
+  LinearLayout loc=row();loc.setBackground(round(CARD,18,LINE));
+  loc.setPadding(dp(7),dp(7),dp(9),dp(7));loc.setElevation(dp(2));
   loc.setContentDescription(L("Location বদলান","Change location"));
   Icon pin=new Icon("pin",ACC);
-  pin.setLayoutParams(new LinearLayout.LayoutParams(dp(20),dp(20)));loc.addView(pin);
-  TextView locT=tv(locName(),13,TX,true);
+  pin.setLayoutParams(new LinearLayout.LayoutParams(dp(18),dp(18)));loc.addView(pin);
+  TextView locT=tv(locName(),12.5f,TX,true);
   locT.setMaxLines(1);locT.setSingleLine(true);
-  locT.setEllipsize(TextUtils.TruncateAt.END);locT.setMaxWidth(dp(58));
-  locT.setPadding(dp(4),0,0,0);loc.addView(locT);
+  locT.setEllipsize(TextUtils.TruncateAt.END);locT.setMaxWidth(dp(52));
+  locT.setPadding(dp(3),0,0,0);
+  if(widthDp<380)locT.setVisibility(View.GONE); // small screen: pin only, title stays full
+  loc.addView(locT);
   loc.setOnClickListener(v->show("location",true));
   h.addView(loc);
   return h;
@@ -679,7 +705,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   homeG.setCornerRadius(dp(32));homeG.setStroke(dp(1),GOLD);
   heroF.setBackground(homeG);heroF.setElevation(dp(8));
   heroF.setClipToOutline(true);
-  heroF.addView(new PatternView(),new FrameLayout.LayoutParams(-1,-1));
+  heroF.setForeground(new PatternDrawable());
   MosqueSilhouette ms=new MosqueSilhouette();
   FrameLayout.LayoutParams mslp=new FrameLayout.LayoutParams(-1,dp(92));
   mslp.gravity=Gravity.BOTTOM;heroF.addView(ms,mslp);
@@ -900,7 +926,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   hero(L("ক্যালেন্ডার","Calendar"),L("রমজান ","Ramadan ")+Prayer.bn(hijriAdj(start)[2])+" • "+locName()+"\n"+Prayer.banglaDate(now)+" বঙ্গাব্দ • "+new SimpleDateFormat("d MMMM yyyy",Locale.ENGLISH).format(now.getTime()));
   LinearLayout hc=card();hc.setBackground(round(dark?0xFF0B3527:0xFFE9EFE0,26,GOLD));
   LinearLayout hcr=row();hcr.addView(iconCircle("calendar",GOLD,0xFF1C2A1A,52));
-  LinearLayout hcl=col();hcl.setPadding(dp(14),0,0,0);
+  LinearLayout hcl=col();hcl.setPadding(dp(14),0,dp(28),0);
   hcl.addView(heading(hj[1]==8?"আজ রমজানের "+Prayer.bn(hj[0])+"তম দিন":"রমজান শুরু হতে "+Prayer.bn(Math.max(0,daysToRamadan(now)))+" দিন বাকি",18,TX));
   hcl.addView(tv(new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.ENGLISH).format(start.getTime())
    +" • "+locName()+" অনুযায়ী সেহরি ও ইফতার",13,MUT,false));
@@ -918,7 +944,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    dayN.setGravity(Gravity.CENTER);
    FrameLayout.LayoutParams dnlp=new FrameLayout.LayoutParams(-2,-2);dnlp.gravity=Gravity.CENTER;
    dayF.addView(dayN,dnlp);r.addView(dayF);
-   LinearLayout lt=col();lt.setPadding(dp(13),0,0,0);
+   LinearLayout lt=col();lt.setPadding(dp(13),0,dp(16),0);
    lt.addView(tv(Prayer.bn(i+1)+" রমজান"+(today?" • আজ":""),16,today?GOLD:TX,true));
    lt.addView(tv(new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.ENGLISH).format(c.getTime())
      +" • "+Prayer.banglaDate(c),12,MUT,false));
@@ -963,6 +989,17 @@ public class MainActivity extends Activity implements SensorEventListener{
   Calendar now=Calendar.getInstance();int[] hj=hijriAdj(now);
   boolean active=ramadanActive(now);
   hero(L("ইবাদত","Ibadah"),L("তাসবিহ, দোয়া, ৯৯ নাম, যাকাত হিসাব ও কিবলা","Tasbih, dua, 99 Names, zakat & qibla"));
+  // real option buttons first — visible on the first screen, page never empty
+  LinearLayout qc=card();qc.addView(heading(L("ইবাদতের অপশন","Ibadah options"),19,TX));
+  LinearLayout g=row();
+  g.addView(quick("beads","তাসবিহ","tasbih"),new LinearLayout.LayoutParams(0,-2,1));
+  g.addView(quick("dua","দোয়া","dua"),new LinearLayout.LayoutParams(0,-2,1));
+  g.addView(quick("star","৯৯ নাম","names"),new LinearLayout.LayoutParams(0,-2,1));
+  qc.addView(g);
+  LinearLayout g2=row();
+  g2.addView(quick("coin","যাকাত হিসাব","zakat"),new LinearLayout.LayoutParams(0,-2,1));
+  g2.addView(quick("compass","কিবলা","qibla"),new LinearLayout.LayoutParams(0,-2,1));
+  qc.addView(g2);page.addView(qc);
   if(active){
   LinearLayout fc=card();fc.addView(heading("রোজার tracker",19,TX));
   int kept=0,kaza=0;
@@ -983,22 +1020,11 @@ public class MainActivity extends Activity implements SensorEventListener{
   }else{
    LinearLayout nc=card();nc.setBackground(round(dark?0xFF0B3527:0xFFE9EFE0,26,GOLD));
    LinearLayout nr=row();nr.addView(iconCircle("moon",GOLD,0xFF1C2A1A,52));
-   LinearLayout nl=col();nl.setPadding(dp(14),0,0,0);
+   LinearLayout nl=col();nl.setPadding(dp(14),0,dp(24),0);
    nl.addView(heading("রমজান শুরু হতে "+Prayer.bn(Math.max(0,daysToRamadan(now)))+" দিন বাকি",18,TX));
    nl.addView(tv("রোজার tracker রমজান শুরুর ১ দিন আগে থেকে চালু হবে ইনশাআল্লাহ।",13.5f,MUT,false));
    nr.addView(nl,new LinearLayout.LayoutParams(0,-2,1));nc.addView(nr);page.addView(nc);
   }
-  LinearLayout qc=card();qc.addView(heading(L("ইবাদতের অপশন","Ibadah options"),19,TX));
-  LinearLayout g=row();
-  g.addView(quick("beads","তাসবিহ","tasbih"),new LinearLayout.LayoutParams(0,-2,1));
-  g.addView(quick("dua","দোয়া","dua"),new LinearLayout.LayoutParams(0,-2,1));
-  g.addView(quick("star","৯৯ নাম","names"),new LinearLayout.LayoutParams(0,-2,1));
-  qc.addView(g);
-  LinearLayout g2=row();
-  g2.addView(quick("coin","যাকাত হিসাব","zakat"),new LinearLayout.LayoutParams(0,-2,1));
-  g2.addView(quick("compass","কিবলা","qibla"),new LinearLayout.LayoutParams(0,-2,1));
-  g2.addView(new View(this),new LinearLayout.LayoutParams(0,-2,1));
-  qc.addView(g2);page.addView(qc);
  }
  void pageTasbih(){
   final String[][] zikr={{"সুবহানাল্লাহ","سُبْحَانَ اللَّهِ",L("মহান আল্লাহ তায়ালা পবিত্র","Glory be to Allah")},
@@ -2274,6 +2300,11 @@ public class MainActivity extends Activity implements SensorEventListener{
   hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
   LinearLayout c=styledCard(CARD,LINE);
   String[] items={
+   L("উপরে My Ramadan পুরো নাম — আর কাটা নয়; ছোট screen-এও পুরো দেখাবে","Full My Ramadan name on top — never truncated, even on small screens"),
+   L("ইবাদত page-এ তাসবিহ, দোয়া, ৯৯ নাম, যাকাত হিসাব ও কিবলার button প্রথম screen-এই — page আর খালি নয়","Ibadah buttons (tasbih, dua, 99 Names, zakat, qibla) on the first screen — page no longer empty"),
+   L("ছোট page-এ বড় খালি hero আর হবে না; Calendar-এর লেখা ডানদিকে ঢাকা পড়বে না","No giant empty hero on short pages; Calendar text no longer covered at the right edge"),
+   L("Page transition smooth: শুধু content বদলায়, উপরের bar ও নিচের navigation স্থির থাকে","Smooth page transition: only content moves, top bar and bottom navigation stay still"),
+   L("উপরে three-line menu বাদ — সুন্দর সোনালি grid Menu button","Three-line menu replaced with a beautiful gold grid Menu button"),
    L("Menu page: main section-এ tap করলে sub-section খোলে, sub-এ tap করলে related page","Menu page: tap a main section for sub-sections, tap a sub to open its page"),
    L("ইবাদত page-এ তাসবিহ, দোয়া, ৯৯ নাম, যাকাত হিসাব ও কিবলা","Ibadah page: tasbih, dua, 99 Names, zakat calculator & qibla"),
    L("Search button উপরে Notification-এর পাশে; Settings-এ আর নেই","Search button on top beside Notifications; no longer in Settings"),
