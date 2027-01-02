@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="7.3";
+ static final String VERSION="7.4";
  String screen="home"; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -22,6 +22,8 @@ public class MainActivity extends Activity implements SensorEventListener{
  int audioSurah=0; boolean audioFromPlaylist=false; android.media.session.MediaSession mediaSession;
  android.media.audiofx.Equalizer equalizer; Runnable sleepRunnable; int sleepMinutes=0;
  WaveView waveView; TextView ayahNowTxt; ProgressBar audioLoading; int juzFilter=0;
+ View audioLoadingBox; TextView audioLoadingTxt;
+ boolean audioLoadingWanted=false; int audioBufferPct=-1;
  TextView audioTimeCur,audioTimeDur; PlayerArtView playerArt; AlertDialog playerOptionsDlg;
  static final String[][] RECITERS={{"ar.alafasy","Mishary Rashid Alafasy"},{"ar.abdulbasitmurattal","Abdul Basit Abdul Samad"}};
  static final int[][] JUZ_START={{1,1},{2,142},{2,253},{3,93},{4,24},{4,148},{5,82},{6,111},{7,88},{8,41},{9,93},{11,6},{12,53},{15,1},{17,1},{18,75},{21,1},{23,1},{25,21},{27,56},{29,46},{33,31},{36,28},{39,32},{41,47},{46,1},{51,31},{58,1},{67,1},{78,1}};
@@ -1520,11 +1522,10 @@ public class MainActivity extends Activity implements SensorEventListener{
    waveBox.addView(waveView);
    ayahNowTxt=tv("",12.5f,ACC,true);ayahNowTxt.setGravity(Gravity.CENTER);waveBox.addView(ayahNowTxt);
    pc.addView(waveBox);
-   audioLoading=new ProgressBar(this);audioLoading.setIndeterminate(true);
-   audioLoading.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(GOLD));
-   audioLoading.setVisibility(player!=null&&!audioPrepared&&audioSurah==s.n?View.VISIBLE:View.GONE);
-   LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(dp(34),dp(34));
-   alp.gravity=Gravity.CENTER_HORIZONTAL;alp.setMargins(0,dp(10),0,0);audioLoading.setLayoutParams(alp);pc.addView(audioLoading);
+   LinearLayout loadPill=audioLoadingPill(GOLD,dark?0xE6082619:0xE6FFFFFF,TX);
+   LinearLayout.LayoutParams alp=new LinearLayout.LayoutParams(-2,-2);
+   alp.gravity=Gravity.CENTER_HORIZONTAL;alp.setMargins(0,dp(10),0,0);
+   loadPill.setLayoutParams(alp);pc.addView(loadPill);
    audioSeek=new SeekBar(this);audioSeek.setMax(1000);audioSeek.setProgress(0);
    audioSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(GOLD));
    audioSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(GOLD));
@@ -1785,11 +1786,11 @@ public class MainActivity extends Activity implements SensorEventListener{
   artWrap.setLayoutParams(awlp);
   playerArt=new PlayerArtView(s);playerArt.maxDp=artDp;
   artWrap.addView(playerArt,new FrameLayout.LayoutParams(-1,-1));
-  audioLoading=new ProgressBar(this);audioLoading.setIndeterminate(true);
-  audioLoading.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(pAccent));
-  audioLoading.setVisibility(player!=null&&!audioPrepared&&audioSurah==s.n?View.VISIBLE:View.GONE);
-  FrameLayout.LayoutParams llp=new FrameLayout.LayoutParams(dp(34),dp(34));
-  llp.gravity=Gravity.CENTER;audioLoading.setLayoutParams(llp);artWrap.addView(audioLoading);
+  LinearLayout loadPill=audioLoadingPill(pAccent,pCard,pTx);
+  FrameLayout.LayoutParams llp=new FrameLayout.LayoutParams(-2,-2);
+  llp.gravity=Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL;
+  llp.setMargins(dp(12),0,dp(12),dp(16));
+  loadPill.setLayoutParams(llp);artWrap.addView(loadPill);
   page.addView(artWrap);
   // sleep timer • title/reciter • favourite
   LinearLayout tr=row();tr.setPadding(0,dp(roomy?10:compact?2:6),0,0);
@@ -2048,11 +2049,44 @@ public class MainActivity extends Activity implements SensorEventListener{
   if(cache.exists()&&cache.length()>10000)playUrl(cache.getAbsolutePath(),"সূরা "+Data.SURAH_BN[s.n-1]);
   else playUrl("https://cdn.islamic.network/quran/audio-surah/128/"+rec+"/"+s.n+".mp3","সূরা "+Data.SURAH_BN[s.n-1]);
  }
+ // Small, clear loading pill: spinner + words (+ buffer %), so the
+ // user can tell at once that Play was accepted and audio is coming.
+ // It is driven by audioLoadingWanted, not by player!=null — the old
+ // check ran before the MediaPlayer existed, so nothing ever showed
+ // at the moment of the tap.
+ LinearLayout audioLoadingPill(int accent,int bg,int textColor){
+  LinearLayout box=row();box.setGravity(Gravity.CENTER);
+  box.setPadding(dp(13),dp(7),dp(14),dp(7));
+  box.setBackground(round(bg,999,accent));box.setElevation(dp(7));
+  box.setContentDescription(L("তিলাওয়াত load হচ্ছে","Recitation loading"));
+  audioLoading=new ProgressBar(this);audioLoading.setIndeterminate(true);
+  audioLoading.setIndeterminateTintList(
+   android.content.res.ColorStateList.valueOf(accent));
+  box.addView(audioLoading,new LinearLayout.LayoutParams(dp(18),dp(18)));
+  audioLoadingTxt=tv("",12.5f,textColor,true);
+  audioLoadingTxt.setSingleLine(true);
+  audioLoadingTxt.setPadding(dp(8),0,0,0);box.addView(audioLoadingTxt);
+  audioLoadingBox=box;syncAudioLoading();return box;}
+ void syncAudioLoading(){
+  boolean show=audioLoadingWanted&&!audioPrepared;
+  if(audioLoadingTxt!=null)audioLoadingTxt.setText(
+   L("তিলাওয়াত load হচ্ছে…","Loading recitation…")
+   +(audioBufferPct>=0?"  "+num(audioBufferPct)+"%":""));
+  if(audioLoadingBox==null)return;
+  if(show&&audioLoadingBox.getVisibility()!=View.VISIBLE){
+   audioLoadingBox.setVisibility(View.VISIBLE);
+   audioLoadingBox.setAlpha(0f);
+   audioLoadingBox.setScaleX(0.92f);audioLoadingBox.setScaleY(0.92f);
+   audioLoadingBox.animate().alpha(1f).scaleX(1f).scaleY(1f)
+    .setDuration(180).start();
+   audioLoadingBox.announceForAccessibility(
+    L("তিলাওয়াত load হচ্ছে","Recitation loading"));}
+  else if(!show)audioLoadingBox.setVisibility(View.GONE);}
  void setAudioUi(String btn,String state){
   if(audioPlayIcon instanceof Button)((Button)audioPlayIcon).setText(
-   btn.contains("Pause")||btn.equals("❚❚")?"❚❚":btn.contains("Load")?"…":"▶");
-  if(audioLoading!=null)audioLoading.setVisibility(
-   player!=null&&!audioPrepared?View.VISIBLE:View.GONE);
+   btn.contains("Pause")||btn.equals("❚❚")?"❚❚"
+   :btn.contains("Load")||btn.contains("…")?"…":"▶");
+  syncAudioLoading();
   if(audioState!=null&&state!=null&&!state.isEmpty())audioState.setText(state);}
  void startAudioTicker(){
   if(audioTicker!=null)H.removeCallbacks(audioTicker);
@@ -2096,11 +2130,18 @@ public class MainActivity extends Activity implements SensorEventListener{
   m.setElevation(dp(6));m.setPadding(dp(14),dp(8),dp(8),dp(8));
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
   lp.setMargins(dp(14),dp(4),dp(14),dp(4));m.setLayoutParams(lp);
+  boolean loading=audioLoadingWanted&&!audioPrepared;
+  if(loading){ProgressBar sp=new ProgressBar(this);sp.setIndeterminate(true);
+   sp.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(GOLD));
+   LinearLayout.LayoutParams splp=new LinearLayout.LayoutParams(dp(20),dp(20));
+   splp.setMargins(0,0,dp(10),0);sp.setLayoutParams(splp);m.addView(sp);}
   LinearLayout t=col();
   t.addView(tv(audioLabel.isEmpty()?L("তিলাওয়াত","Recitation"):audioLabel,14.5f,TX,true));
-  t.addView(tv(audioPlaying()?L("চলছে…","Playing…"):L("Pause করা আছে","Paused"),12,MUT,false));
+  t.addView(tv(loading?L("তিলাওয়াত load হচ্ছে…","Loading recitation…")
+    +(audioBufferPct>=0?"  "+num(audioBufferPct)+"%":"")
+   :audioPlaying()?L("চলছে…","Playing…"):L("Pause করা আছে","Paused"),12,MUT,false));
   m.addView(t,new LinearLayout.LayoutParams(0,-2,1));
-  Button pp=btn(audioPlaying()?"❚❚":"▶",true);
+  Button pp=btn(loading?"…":audioPlaying()?"❚❚":"▶",true);
   pp.setLayoutParams(new LinearLayout.LayoutParams(dp(56),dp(52)));
   pp.setOnClickListener(v->{toggleCurrentAudio();show(screen,false,true);});
   m.addView(pp);
@@ -2244,6 +2285,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   int keepSurah=audioSurah;boolean keepPl=audioFromPlaylist;
   stopAudio();audioSurah=keepSurah;audioFromPlaylist=keepPl;
   audioLabel=label;audioPrepared=false;
+  audioLoadingWanted=true;audioBufferPct=-1;
   setAudioUi("…  Load হচ্ছে",L("Online audio load হচ্ছে…","Loading online audio…"));
   try{
    audioMgr=(AudioManager)getSystemService(AUDIO_SERVICE);
@@ -2261,9 +2303,11 @@ public class MainActivity extends Activity implements SensorEventListener{
    java.util.Map<String,String> hdrs=new java.util.HashMap<>();
    hdrs.put("User-Agent","MyRamadan/"+VERSION+" (Android)");
    player.setDataSource(getApplicationContext(),Uri.parse(url),hdrs);
-   player.setOnBufferingUpdateListener((mp,pct)->{if(!audioPrepared)
-    setAudioUi("…  "+num(pct)+"%",L("Buffer হচ্ছে…","Buffering…"));});
-   player.setOnPreparedListener(mp->{if(player!=mp)return;audioPrepared=true;
+   player.setOnBufferingUpdateListener((mp,pct)->{if(!audioPrepared){
+    audioBufferPct=Math.max(0,Math.min(100,pct));
+    setAudioUi("…  "+num(audioBufferPct)+"%",L("Buffer হচ্ছে…","Buffering…"));}});
+   player.setOnPreparedListener(mp->{if(player!=mp)return;
+    audioPrepared=true;audioLoadingWanted=false;audioBufferPct=-1;
     try{mp.setPlaybackParams(mp.getPlaybackParams().setSpeed(P.getFloat("audio_speed",1f)));}catch(Exception e){}
     applyVolume();applyEqualizer();
     // resume last position / time bookmark
@@ -2305,6 +2349,7 @@ public class MainActivity extends Activity implements SensorEventListener{
     if(audioSeek!=null)audioSeek.setProgress(1000);
     updateMediaSession();cancelAudioNotification();});
    player.setOnErrorListener((mp,w,e)->{audioPrepared=false;
+    audioLoadingWanted=false;audioBufferPct=-1;
     try{mp.release();}catch(Exception ex){}if(player==mp)player=null;
     setAudioUi("▶  Play",L("Audio চলেনি — আবার Play চাপুন","Audio failed — tap Play to retry"));
     toast(L("Audio চলেনি — internet check করে আবার Play চাপুন","Audio failed — check internet and tap Play again"));
@@ -2319,6 +2364,7 @@ public class MainActivity extends Activity implements SensorEventListener{
      setAudioUi("▶  Play",L("Audio load হয়নি — আবার Play চাপুন","Audio did not load — tap Play to retry"));
      toast(L("Audio load হয়নি — internet check করে আবার Play চাপুন","Audio did not load — check internet and tap Play again"));}},60000);
   }catch(Exception e){if(player!=null){try{player.release();}catch(Exception ex){}player=null;}
+   audioLoadingWanted=false;audioBufferPct=-1;
    setAudioUi("▶  Play",L("Audio চলেনি — আবার Play চাপুন","Audio failed — tap Play to retry"));
    toast(L("Audio চলেনি — internet check করুন","Audio failed — check internet"));}
  }
@@ -2380,6 +2426,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   if(player!=null){try{player.stop();}catch(Exception e){}
    try{player.release();}catch(Exception e){}player=null;}
   audioPrepared=false;duaAudioIdx=-1;audioQueue.clear();audioSurah=0;audioFromPlaylist=false;
+  audioLoadingWanted=false;audioBufferPct=-1;syncAudioLoading();
   if(mediaSession!=null)try{mediaSession.setActive(false);}catch(Exception ignored){}}
  void downloadSurah(Surah s){String rec=P.getString("reciter","ar.alafasy");
   if(!rec.equals("ar.alafasy")&&!rec.equals("ar.abdulbasitmurattal"))rec="ar.alafasy";
@@ -2926,6 +2973,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
   LinearLayout c=styledCard(CARD,LINE);
   String[] items={
+   L("Play চাপলেই ছোট সুন্দর loading pill দেখাবে — ঘূর্ণায়মান spinner, \"তিলাওয়াত load হচ্ছে…\" লেখা ও buffer-এর %; তিলাওয়াত শুরু হলেই নিজে লুকিয়ে যাবে, mini player-এও loading বোঝা যাবে","Tapping Play now shows a small, clear loading pill at once — spinning indicator, \"Loading recitation…\" and the buffer %; it hides itself when playback starts, and the mini player shows loading too"),
    L("সব page-এ একই professional design — লেখা এখন একই size scale-এ (caption/body/subtitle/heading), কোনো page-এ লেখা বড়-ছোট নয়; Dark ও White দুই mode-এই রং পরিষ্কার","One professional design on every page — text now follows a single size scale (caption/body/subtitle/heading) so nothing drifts; colours stay clear in both Dark and White mode"),
    L("Icon নাম অনুযায়ী ঠিক: Bug Report-এ mail, Auto Update-এ refresh, Restore/Import-এ download, Export-এ upload, Exact alarm ও সময় ঠিক করায় clock, Player theme-এ palette, Appearance-এ theme icon","Icons now match their names: mail for Bug Report, refresh for Auto Update, download for Restore/Import, upload for Export, clock for exact alarm and time adjustment, palette for player theme, theme icon for Appearance"),
    L("Performance: page দ্রুত খুলবে (কুরআন ও font cache, search-এ অযথা list rebuild নয়), animation smooth, player artwork cache হয়ে প্রতি tick-এ আবার আঁকা হবে না, compass sensor শুধু কিবলা page-এ চলবে","Performance: pages open faster (Quran and font caching, no wasteful list rebuild while searching), smoother animation, player artwork is cached instead of repainted every tick, and the compass sensor runs only on the Qibla page"),
