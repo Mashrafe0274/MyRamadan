@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="7.8";
+ static final String VERSION="7.9";
  String screen="home"; int seerahIdx=0,pillarIdx=0; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -428,6 +428,7 @@ public class MainActivity extends Activity implements SensorEventListener{
     case "list":cv.drawLine(8*u,6*u,21*u,6*u,p);cv.drawLine(8*u,12*u,21*u,12*u,p);cv.drawLine(8*u,18*u,21*u,18*u,p);
      p.setStyle(Paint.Style.FILL);cv.drawCircle(4*u,6*u,1.4f*u,p);cv.drawCircle(4*u,12*u,1.4f*u,p);cv.drawCircle(4*u,18*u,1.4f*u,p);break;
     case "trash":pa.moveTo(5*u,6*u);pa.lineTo(19*u,6*u);pa.moveTo(9*u,6*u);pa.lineTo(9.5f*u,3.5f*u);pa.lineTo(14.5f*u,3.5f*u);pa.lineTo(15*u,6*u);pa.moveTo(7*u,6*u);pa.lineTo(8*u,20*u);pa.lineTo(16*u,20*u);pa.lineTo(17*u,6*u);pa.moveTo(10.5f*u,10*u);pa.lineTo(10.8f*u,16*u);pa.moveTo(13.5f*u,10*u);pa.lineTo(13.2f*u,16*u);cv.drawPath(pa,p);break;
+    case "plus":pa.moveTo(12*u,5*u);pa.lineTo(12*u,19*u);pa.moveTo(5*u,12*u);pa.lineTo(19*u,12*u);cv.drawPath(pa,p);break;
     case "x":pa.moveTo(6*u,6*u);pa.lineTo(18*u,18*u);pa.moveTo(18*u,6*u);pa.lineTo(6*u,18*u);cv.drawPath(pa,p);break;
     default:cv.drawCircle(12*u,12*u,8*u,p);
    }}}
@@ -1587,7 +1588,7 @@ public class MainActivity extends Activity implements SensorEventListener{
     v->{P.edit().putBoolean("fav_surah_"+s.n,!fav).apply();show("surah",false,true);}),
     new LinearLayout.LayoutParams(0,-2,1));
    java.util.List<Integer> plNow=csvInts("playlist_surahs");
-   actions.addView(playerAction("list","Playlist",plNow.contains(s.n),
+   actions.addView(playerAction("plus","+",plNow.contains(s.n),
     v->{java.util.List<Integer> pl2=csvInts("playlist_surahs");
      if(pl2.contains(s.n))pl2.remove((Integer)s.n);else pl2.add(s.n);
      saveCsv("playlist_surahs",pl2);show("surah",false,true);}),
@@ -1914,7 +1915,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   actions.addView(playerAction("download","Download",false,pAccent,pCard,pMut,v->downloadSurah(s)),
    new LinearLayout.LayoutParams(0,-2,1));
   java.util.List<Integer> plNow=csvInts("playlist_surahs");
-  actions.addView(playerAction("list","Playlist",plNow.contains(s.n),pAccent,pCard,pMut,
+  actions.addView(playerAction("plus","+",plNow.contains(s.n),pAccent,pCard,pMut,
    v->{java.util.List<Integer> pl2=csvInts("playlist_surahs");
     if(pl2.contains(s.n)){pl2.remove((Integer)s.n);toast(L("Playlist থেকে বাদ","Removed from playlist"));}
     else{pl2.add(s.n);toast(L("Playlist-এ যোগ হয়েছে ✓","Added to playlist ✓"));}
@@ -3163,7 +3164,8 @@ public class MainActivity extends Activity implements SensorEventListener{
    c.addView(tv(L("সূরার page বা player থেকে Playlist button চাপলেই সূরা এখানে যোগ হবে।",
     "Tap the Playlist button on a surah page or in the player to add surahs here."),15,TX,false));
    Button go=btn(L("কুরআন page-এ যান","Go to Quran"),true);
-   go.setOnClickListener(v->show("quran",true));c.addView(go);page.addView(c);return;}
+   go.setOnClickListener(v->show("quran",true));c.addView(go);page.addView(c);}
+  if(!pl.isEmpty()){
   LinearLayout acts=row();acts.setPadding(dp(14),dp(2),dp(14),dp(2));
   Button playAll=btn("▶ "+L("Playlist চালান","Play playlist"),true);
   playAll.setOnClickListener(v->openPlayer(pl.get(0),true));
@@ -3183,11 +3185,31 @@ public class MainActivity extends Activity implements SensorEventListener{
       cur.remove((Integer)fn);saveCsv("playlist_surahs",cur);
       show("playlist",false,true);
       toast(L("Playlist থেকে বাদ","Removed from playlist"));}));}
+  }
+  // All 114 surahs serial-wise: tap + to add, tap again to remove.
+  LinearLayout ah=styledCard(dark?0xFF0B3527:0xFFE9EFE0,GOLD);
+  ah.addView(heading(L("সব সূরা — serial অনুযায়ী","All surahs — serial order"),18,TX));
+  ah.addView(tv(L("+ চাপলেই Playlist-এ যোগ হবে, আবার চাপলে বাদ যাবে।",
+   "Tap + to add to the playlist, tap again to remove."),13,MUT,false));
+  page.addView(ah);
+  java.util.List<Integer> curPl=csvInts("playlist_surahs");
+  for(int n=1;n<=114;n++){final int fn=n;boolean inPl=curPl.contains(n);
+   page.addView(surahRow(n,(inPl?L("Playlist-এ আছে ✓","In playlist ✓")
+     :L("Playlist-এ যোগ করতে + চাপুন","Tap + to add to playlist"))
+     +(isDownloaded(n)?" • ⬇ "+L("Download করা","Downloaded"):""),
+    v->{curSurah=fn;show("surah",true);},
+    inPl?"check":"plus",
+    v->{java.util.List<Integer> cur=csvInts("playlist_surahs");
+     if(cur.contains(fn)){cur.remove((Integer)fn);
+      toast(L("Playlist থেকে বাদ","Removed from playlist"));}
+     else{cur.add(fn);toast(L("Playlist-এ যোগ হয়েছে ✓","Added to playlist ✓"));}
+     saveCsv("playlist_surahs",cur);show("playlist",false,true);}));}
  }
  void pageHistory(){
   hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
   LinearLayout c=styledCard(CARD,LINE);
   String[] items={
+   L("Player-এ Playlist লেখার বদলে + icon — + চাপলেই সূরা Playlist-এ যোগ হবে; Playlist page-এ সব ১১৪ সূরা serial অনুযায়ী list, ওখান থেকেও যোগ/বাদ দেওয়া যাবে","Plus icon instead of the Playlist label in the player — tap + to add the surah; the Playlist page lists all 114 surahs in serial order to add or remove"),
    L("Timer-এর সোনালি circle আরও বড় — পুরো page এক screen-এই, scroll ছাড়া, কিছু কাটা নয়","Bigger golden Timer circle — whole page on one screen, no scroll, nothing cut"),
    L("Settings গোছানো — Backup ও Update আলাদা card-এ, সব option পরিষ্কার সারিতে","Settings tidied — Backup and Update in separate cards, every option in a clear row"),
    L("কুরআন page-এ Download ও Playlist button — Download করা সূরার list (offline চলবে, sizeসহ, মুছতেও পারবেন) আর Playlist page (চালানো, বাদ দেওয়া, clear)","Download and Playlist buttons on the Quran page — downloaded surah list (plays offline, with size and delete) and a Playlist page (play, remove, clear)"),
