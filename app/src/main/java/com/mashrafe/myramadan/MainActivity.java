@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="7.0";
+ static final String VERSION="7.1";
  String screen="home"; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -523,13 +523,13 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout h=row();h.setPadding(dp(10),dp(10),dp(10),dp(6));
   boolean main=Arrays.asList("home","calendar","ibadah","quran","hadith","settings").contains(scr);
   float widthDp=getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density;
-  if(!main){LinearLayout b=iconCircle("back",CARD2,ACC,36);
+  if(!main){LinearLayout b=iconCircle("back",CARD2,ACC,38,21);
    b.setContentDescription(L("পেছনে","Back"));
    b.setOnClickListener(v->onBackPressed());h.addView(b);}
   else{
    FrameLayout logoF=new FrameLayout(this);
    logoF.setBackground(round(dark?0xFF33523F:0xFFDCE6D2,18,0));
-   logoF.setLayoutParams(new LinearLayout.LayoutParams(dp(36),dp(36)));
+   logoF.setLayoutParams(new LinearLayout.LayoutParams(dp(38),dp(38)));
    Icon mi=new Icon("mosque",dark?0xFFF3EBD8:DEEP);
    FrameLayout.LayoutParams mlp=new FrameLayout.LayoutParams(dp(22),dp(22));
    mlp.gravity=Gravity.CENTER;logoF.addView(mi,mlp);
@@ -543,32 +543,15 @@ public class MainActivity extends Activity implements SensorEventListener{
   tt.addView(title);
   tt.addView(tv("v"+VERSION,12,MUT,false));
   h.addView(tt,new LinearLayout.LayoutParams(0,-2,1));
-  // beautiful gold grid button for Menu (no three-line icon)
-  // same 36dp as search/bell/logo, smaller glyph, no elevation —
-  // it must not look bigger than the other header buttons
-  LinearLayout menuB=iconCircle("grid",GOLD,0xFF1C2A1A,36,19);menuB.setContentDescription("Menu");
-  menuB.setOnClickListener(v->show("menu",true));h.addView(menuB);addGapH(h,6);
-  LinearLayout srch=iconCircle("search",CARD,ACC,36);srch.setContentDescription(L("খুঁজুন","Search"));
-  srch.setOnClickListener(v->show("search",true));h.addView(srch);addGapH(h,6);
-  LinearLayout bell=iconCircle("bell",CARD,ACC,36);bell.setContentDescription("Notifications");
-  bell.setOnClickListener(v->show("notifications",true));h.addView(bell);
-  // Location button only on Timer (home) and Calendar pages — sehri/
-  // iftar/prayer times live there; other pages do not need it in header.
-  if(!scr.equals("home")&&!scr.equals("calendar"))return h;
-  addGapH(h,6);
-  LinearLayout loc=row();loc.setBackground(round(CARD,18,LINE));
-  loc.setPadding(dp(7),dp(7),dp(9),dp(7));loc.setElevation(dp(2));
-  loc.setContentDescription(L("Location বদলান","Change location"));
-  Icon pin=new Icon("pin",ACC);
-  pin.setLayoutParams(new LinearLayout.LayoutParams(dp(18),dp(18)));loc.addView(pin);
-  TextView locT=tv(locName(),12.5f,TX,true);
-  locT.setMaxLines(1);locT.setSingleLine(true);
-  locT.setEllipsize(TextUtils.TruncateAt.END);locT.setMaxWidth(dp(52));
-  locT.setPadding(dp(3),0,0,0);
-  if(widthDp<380)locT.setVisibility(View.GONE); // small screen: pin only, title stays full
-  loc.addView(locT);
-  loc.setOnClickListener(v->show("location",true));
-  h.addView(loc);
+  // Tidy top bar: logo + name on the left; on the right one neat row of
+  // equal 38dp circles in the usual order — Search, Notifications, Menu.
+  // No Location up here: it lives inside Timer/Calendar where it is used.
+  LinearLayout srch=iconCircle("search",CARD,ACC,38,21);srch.setContentDescription(L("খুঁজুন","Search"));
+  srch.setOnClickListener(v->show("search",true));h.addView(srch);addGapH(h,7);
+  LinearLayout bell=iconCircle("bell",CARD,ACC,38,21);bell.setContentDescription("Notifications");
+  bell.setOnClickListener(v->show("notifications",true));h.addView(bell);addGapH(h,7);
+  LinearLayout menuB=iconCircle("grid",GOLD,0xFF1C2A1A,38,19);menuB.setContentDescription("Menu");
+  menuB.setOnClickListener(v->show("menu",true));h.addView(menuB);
   return h;
  }
  void addGapH(LinearLayout l,int w){View v=new View(this);
@@ -721,6 +704,21 @@ public class MainActivity extends Activity implements SensorEventListener{
   Calendar a=(Calendar)c.clone();a.set(Calendar.HOUR_OF_DAY,0);a.set(Calendar.MINUTE,0);a.set(Calendar.SECOND,0);a.set(Calendar.MILLISECOND,0);
   Calendar b=(Calendar)st.clone();b.set(Calendar.HOUR_OF_DAY,0);b.set(Calendar.MINUTE,0);b.set(Calendar.SECOND,0);b.set(Calendar.MILLISECOND,0);
   return (int)((b.getTimeInMillis()-a.getTimeInMillis())/dayMs);}
+ // Location pill inside the page, where the times are actually shown
+ // (Timer hero / Calendar summary) — never in the top bar.
+ LinearLayout locationPill(){
+  LinearLayout loc=row();loc.setBackground(round(dark?0xFF1B4332:0xFFF1E8CF,20,GOLD));
+  loc.setPadding(dp(12),dp(8),dp(12),dp(8));loc.setElevation(dp(2));
+  loc.setContentDescription(L("Location বদলান","Change location"));
+  Icon pin=new Icon("pin",ACC);
+  pin.setLayoutParams(new LinearLayout.LayoutParams(dp(19),dp(19)));loc.addView(pin);
+  TextView locT=tv("  "+locName()+"  •  "+L("বদলান","Change")+" ›",13,TX,true);
+  locT.setMaxLines(1);locT.setSingleLine(true);
+  locT.setEllipsize(TextUtils.TruncateAt.END);
+  loc.addView(locT);
+  loc.setOnClickListener(v->show("location",true));
+  return loc;
+ }
  void pageHome(){
   Calendar now=Calendar.getInstance();Prayer.Times t=times(now);
   double cur=now.get(Calendar.HOUR_OF_DAY)+now.get(Calendar.MINUTE)/60.0+now.get(Calendar.SECOND)/3600.0;
@@ -776,9 +774,10 @@ public class MainActivity extends Activity implements SensorEventListener{
    TextView big=heading(dtr>1?Prayer.bn(dtr)+" দিন বাকি":dtr==1?"আগামীকাল রমজান":"রমজান শুরু",30,GOLD);
    big.setGravity(Gravity.CENTER);big.setPadding(0,dp(7),0,dp(2));hc.addView(big);
    TextView sd=tv(L("রমজান শুরু: ","Ramadan starts: ")
-    +new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.ENGLISH).format(ramadanStart().getTime())
-    +" • "+locName(),13,MUT,false);
+    +new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.ENGLISH).format(ramadanStart().getTime()),13,MUT,false);
    sd.setGravity(Gravity.CENTER);hc.addView(sd);
+   LinearLayout locWrap=row();locWrap.setGravity(Gravity.CENTER);locWrap.setPadding(0,dp(8),0,0);
+   locWrap.addView(locationPill());hc.addView(locWrap);
    LinearLayout tiles0=row();tiles0.setPadding(0,dp(9),0,0);
    int[][] ayahs0={{2,183},{2,186},{94,5},{94,6},{13,28},{65,3},{40,60},{2,152},{14,7},{3,139}};
    int[] ta0=ayahs0[Math.abs(now.get(Calendar.DAY_OF_YEAR))%ayahs0.length];
@@ -806,8 +805,10 @@ public class MainActivity extends Activity implements SensorEventListener{
   clp.gravity=Gravity.CENTER;arcF.addView(center,clp);
   hc.addView(arcF);
   TextView pill=chip((toIftar?L("ইফতার ","Iftar "):cur>=ift?L("আগামীকাল সেহরি শেষ ","Tomorrow Sehri ends "):L("সেহরি শেষ ","Sehri ends "))
-   +fmtT(toIftar?ift:cur>=ift?sehriEnd(tmw):sehri)+"  •  "+locName(),false);
+   +fmtT(toIftar?ift:cur>=ift?sehriEnd(tmw):sehri),false);
   LinearLayout pillWrap=row();pillWrap.setGravity(Gravity.CENTER);pillWrap.addView(pill);hc.addView(pillWrap);
+  LinearLayout locWrap2=row();locWrap2.setGravity(Gravity.CENTER);locWrap2.setPadding(0,dp(8),0,0);
+  locWrap2.addView(locationPill());hc.addView(locWrap2);
   LinearLayout tiles=row();tiles.setPadding(0,dp(10),0,0);
   int[][] ayahs={{2,183},{2,186},{94,5},{94,6},{13,28},{65,3},{40,60},{2,152},{14,7},{3,139}};
   int[] ta=ayahs[Math.abs(now.get(Calendar.DAY_OF_YEAR))%ayahs.length];
@@ -979,14 +980,16 @@ public class MainActivity extends Activity implements SensorEventListener{
    int[] h=hijriAdj(x);if(h[1]==month&&h[0]==day)return x;}return c;}
  void pageCalendar(){
   Calendar start=ramadanStart();Calendar now=Calendar.getInstance();int[] hj=hijriAdj(now);
-  hero(L("ক্যালেন্ডার","Calendar"),L("রমজান ","Ramadan ")+Prayer.bn(hijriAdj(start)[2])+" • "+locName()+"\n"+Prayer.banglaDate(now)+" বঙ্গাব্দ • "+new SimpleDateFormat("d MMMM yyyy",Locale.ENGLISH).format(now.getTime()));
+  hero(L("ক্যালেন্ডার","Calendar"),L("রমজান ","Ramadan ")+Prayer.bn(hijriAdj(start)[2])+"\n"+Prayer.banglaDate(now)+" বঙ্গাব্দ • "+new SimpleDateFormat("d MMMM yyyy",Locale.ENGLISH).format(now.getTime()));
   LinearLayout hc=card();hc.setBackground(round(dark?0xFF0B3527:0xFFE9EFE0,26,GOLD));
   LinearLayout hcr=row();hcr.addView(iconCircle("calendar",GOLD,0xFF1C2A1A,52));
   LinearLayout hcl=col();hcl.setPadding(dp(14),0,dp(28),0);
   hcl.addView(heading(hj[1]==8?"আজ রমজানের "+Prayer.bn(hj[0])+"তম দিন":"রমজান শুরু হতে "+Prayer.bn(Math.max(0,daysToRamadan(now)))+" দিন বাকি",18,TX));
   hcl.addView(tv(new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.ENGLISH).format(start.getTime())
-   +" • "+locName()+" অনুযায়ী সেহরি ও ইফতার",13,MUT,false));
+   +" অনুযায়ী সেহরি ও ইফতার",13,MUT,false));
   hcr.addView(hcl,new LinearLayout.LayoutParams(0,-2,1));hc.addView(hcr);
+  LinearLayout locWrap=row();locWrap.setPadding(dp(66),dp(10),0,0);
+  locWrap.addView(locationPill());hc.addView(locWrap);
   page.addView(hc);
   int rLen=ramadanLength(start);
   for(int i=0;i<rLen;i++){Calendar c=(Calendar)start.clone();c.add(Calendar.DAY_OF_MONTH,i);
@@ -1589,7 +1592,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   PlayerArtView(Surah s){super(MainActivity.this);this.s=s;}
   protected void onMeasure(int w,int h){
    int sw=getResources().getDisplayMetrics().widthPixels;
-   int size=Math.min(dp(maxDp),sw-dp(56));setMeasuredDimension(size,size);}
+   int size=Math.min(dp(maxDp),sw-dp(32));setMeasuredDimension(size,size);}
   protected void onDraw(Canvas cv){
    float W=getWidth(),Hh=getHeight(),cx=W/2,cy=Hh/2,r=Math.min(W,Hh)/2-dp(8);
    Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1664,7 +1667,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   int[] th=playerThemeColors();int pAccent=th[3],pCard=th[4],pTx=th[5],pMut=th[6];
   GradientDrawable pbg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
    new int[]{th[0],th[1],th[2]});page.setBackground(pbg);
-  page.setPadding(dp(16),dp(4),dp(16),dp(14));
+  page.setPadding(dp(16),dp(6),dp(16),dp(16));
   if(surahs==null){page.addView(tv(L("কুরআন load হচ্ছে…","Loading Quran…"),15,MUT,false));
    loadQuran(()->{if(screen.equals("player"))show("player",false,true);});return;}
   final Surah s=surahs.get(curSurah-1);
@@ -1678,12 +1681,18 @@ public class MainActivity extends Activity implements SensorEventListener{
   opt.setContentDescription(L("Player option","Player options"));
   opt.setOnClickListener(v->playerOptions(s));top.addView(opt);
   page.addView(top);
-  // Reserve: top bar 42 + title block ~92 + seek/time ~64 + transport 84
-  // + sub row ~58 + actions ~76 + paddings/gaps ~54 = ~470dp.
-  int artDp=(int)Math.max(188,Math.min(312,Math.min(widthDp-56,heightDp-(compact?564:524))));
+  // Fill the page length properly (it looked small with empty space at
+  // the bottom): artwork takes nearly the full width and every control
+  // grows a little on roomy screens. Reserve is the measured height of
+  // top bar + title + seek/time + transport + sub row + actions +
+  // paddings (~452dp) plus status/nav safety, so the whole player
+  // still fits ONE page with no scroll and nothing cut.
+  boolean roomy=heightDp>=780;
+  int playSize=roomy?92:84;
+  int artDp=(int)Math.max(196,Math.min(340,Math.min(widthDp-36,heightDp-(compact?512:490))));
   FrameLayout artWrap=new FrameLayout(this);
   LinearLayout.LayoutParams awlp=new LinearLayout.LayoutParams(dp(artDp),dp(artDp));
-  awlp.gravity=Gravity.CENTER_HORIZONTAL;awlp.setMargins(0,dp(compact?6:12),0,dp(2));
+  awlp.gravity=Gravity.CENTER_HORIZONTAL;awlp.setMargins(0,dp(roomy?14:compact?6:12),0,dp(4));
   artWrap.setLayoutParams(awlp);
   playerArt=new PlayerArtView(s);playerArt.maxDp=artDp;
   artWrap.addView(playerArt,new FrameLayout.LayoutParams(-1,-1));
@@ -1694,12 +1703,12 @@ public class MainActivity extends Activity implements SensorEventListener{
   llp.gravity=Gravity.CENTER;audioLoading.setLayoutParams(llp);artWrap.addView(audioLoading);
   page.addView(artWrap);
   // sleep timer • title/reciter • favourite
-  LinearLayout tr=row();tr.setPadding(0,dp(compact?2:6),0,0);
+  LinearLayout tr=row();tr.setPadding(0,dp(roomy?10:compact?2:6),0,0);
   LinearLayout slp=iconCircle("clock",sleepMinutes>0?pAccent:pCard,sleepMinutes>0?0xFF1C2A1A:pMut,46);
   slp.setContentDescription(L("Sleep timer","Sleep timer"));
   slp.setOnClickListener(v->pickSleepTimer());tr.addView(slp);
   LinearLayout tc=col();tc.setPadding(dp(8),0,dp(8),0);
-  TextView ttl=heading("সূরা "+Data.SURAH_BN[s.n-1],20,pTx);ttl.setGravity(Gravity.CENTER);
+  TextView ttl=heading("সূরা "+Data.SURAH_BN[s.n-1],roomy?22:20,pTx);ttl.setGravity(Gravity.CENTER);
   ttl.setMaxLines(2);tc.addView(ttl);
   audioState=tv(reciterName(),13,pMut,false);audioState.setGravity(Gravity.CENTER);
   audioState.setMaxLines(2);tc.addView(audioState);
@@ -1717,7 +1726,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   audioSeek=new SeekBar(this);audioSeek.setMax(1000);audioSeek.setProgress(0);
   audioSeek.setProgressTintList(android.content.res.ColorStateList.valueOf(pAccent));
   audioSeek.setThumbTintList(android.content.res.ColorStateList.valueOf(pAccent));
-  audioSeek.setPadding(dp(12),dp(compact?8:14),dp(12),dp(0));
+  audioSeek.setPadding(dp(12),dp(roomy?16:compact?8:14),dp(12),dp(0));
   audioSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
    public void onProgressChanged(SeekBar sb,int pr,boolean user){
     if(user&&player!=null&&audioPrepared)try{int d0=player.getDuration();
@@ -1735,35 +1744,35 @@ public class MainActivity extends Activity implements SensorEventListener{
   page.addView(trow);
   waveView=null;audioTime=null;
   // transport fits the page width: 48+6+52+6+84+6+52+6+48 = 308dp
-  LinearLayout controls=row();controls.setGravity(Gravity.CENTER);controls.setPadding(0,dp(compact?6:12),0,0);
+  LinearLayout controls=row();controls.setGravity(Gravity.CENTER);controls.setPadding(0,dp(roomy?14:compact?6:12),0,0);
   boolean rep=P.getBoolean("audio_repeat",false);
-  LinearLayout rp=iconCircle("repeat",rep?pAccent:pCard,rep?0xFF1C2A1A:pAccent,48);
+  LinearLayout rp=iconCircle("repeat",rep?pAccent:pCard,rep?0xFF1C2A1A:pAccent,roomy?52:48);
   rp.setContentDescription("Repeat");
   rp.setOnClickListener(v->{boolean nv=!P.getBoolean("audio_repeat",false);
    P.edit().putBoolean("audio_repeat",nv).apply();
    if(player!=null)try{player.setLooping(nv);}catch(Exception ignored){}
    toast(nv?L("Repeat চালু","Repeat on"):L("Repeat বন্ধ","Repeat off"));show("player",false,true);});
   controls.addView(rp);addGapH(controls,6);
-  LinearLayout pv=iconCircle("prev",pCard,pAccent,52);pv.setContentDescription(L("আগের সূরা","Previous surah"));
+  LinearLayout pv=iconCircle("prev",pCard,pAccent,roomy?56:52);pv.setContentDescription(L("আগের সূরা","Previous surah"));
   pv.setOnClickListener(v->{if(s.n>1)playSurahByNumber(s.n-1,false);
    else toast(L("এটাই প্রথম সূরা","This is the first surah"));});
   controls.addView(pv);addGapH(controls,6);
   Button play=btn(audioPlaying()&&audioSurah==s.n?"❚❚":"▶",true);
   play.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,32);
   play.setPadding(0,0,0,0);play.setMinimumHeight(0);play.setMinimumWidth(0);
-  LinearLayout.LayoutParams playLp=new LinearLayout.LayoutParams(dp(84),dp(84));
+  LinearLayout.LayoutParams playLp=new LinearLayout.LayoutParams(dp(playSize),dp(playSize));
   play.setLayoutParams(playLp);
-  play.setBackground(round(pAccent,42,0));play.setElevation(dp(9));
+  play.setBackground(round(pAccent,playSize/2,0));play.setElevation(dp(9));
   play.setContentDescription(L("Play / Pause","Play / Pause"));
   audioPlayIcon=play;
   play.setOnClickListener(v->toggleSurahAudio(s));
   controls.addView(play);addGapH(controls,6);
-  LinearLayout nx=iconCircle("next",pCard,pAccent,52);nx.setContentDescription(L("পরের সূরা","Next surah"));
+  LinearLayout nx=iconCircle("next",pCard,pAccent,roomy?56:52);nx.setContentDescription(L("পরের সূরা","Next surah"));
   nx.setOnClickListener(v->{if(s.n<114)playSurahByNumber(s.n+1,false);
    else toast(L("এটাই শেষ সূরা","This is the last surah"));});
   controls.addView(nx);addGapH(controls,6);
   boolean sh=P.getBoolean("audio_shuffle",false);
-  LinearLayout sf=iconCircle("shuffle",sh?pAccent:pCard,sh?0xFF1C2A1A:pAccent,48);
+  LinearLayout sf=iconCircle("shuffle",sh?pAccent:pCard,sh?0xFF1C2A1A:pAccent,roomy?52:48);
   sf.setContentDescription("Shuffle");
   sf.setOnClickListener(v->{boolean nv=!P.getBoolean("audio_shuffle",false);
    P.edit().putBoolean("audio_shuffle",nv).apply();
@@ -1771,8 +1780,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   controls.addView(sf);
   page.addView(controls);
   // -10s • speed • +10s
-  LinearLayout sub=row();sub.setGravity(Gravity.CENTER);sub.setPadding(0,dp(compact?6:10),0,0);
-  LinearLayout bk10=iconCircle("rewind",pCard,pAccent,48);
+  LinearLayout sub=row();sub.setGravity(Gravity.CENTER);sub.setPadding(0,dp(roomy?12:compact?6:10),0,0);
+  LinearLayout bk10=iconCircle("rewind",pCard,pAccent,roomy?52:48);
   bk10.setContentDescription(L("১০ সেকেন্ড পিছনে","Back 10 seconds"));
   bk10.setOnClickListener(v->seekAudio(-10000));sub.addView(bk10);
   TextView bkLab=tv(L("১০","10"),12,pMut,true);bkLab.setPadding(dp(4),0,0,0);sub.addView(bkLab);
@@ -1788,12 +1797,12 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout.LayoutParams spLp=new LinearLayout.LayoutParams(-2,-2);
   spLp.setMargins(dp(20),0,dp(20),0);spChip.setLayoutParams(spLp);sub.addView(spChip);
   TextView fwLab=tv(L("১০","10"),12,pMut,true);fwLab.setPadding(0,0,dp(4),0);sub.addView(fwLab);
-  LinearLayout fw10=iconCircle("forward",pCard,pAccent,48);
+  LinearLayout fw10=iconCircle("forward",pCard,pAccent,roomy?52:48);
   fw10.setContentDescription(L("১০ সেকেন্ড সামনে","Forward 10 seconds"));
   fw10.setOnClickListener(v->seekAudio(10000));sub.addView(fw10);
   page.addView(sub);
   // download • playlist • read surah — labels fully visible
-  LinearLayout actions=row();actions.setPadding(0,dp(compact?6:12),0,0);
+  LinearLayout actions=row();actions.setPadding(0,dp(roomy?14:compact?6:12),0,0);
   actions.addView(playerAction("download","Download",false,pAccent,pCard,pMut,v->downloadSurah(s)),
    new LinearLayout.LayoutParams(0,-2,1));
   java.util.List<Integer> plNow=csvInts("playlist_surahs");
@@ -2816,6 +2825,9 @@ public class MainActivity extends Activity implements SensorEventListener{
   hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
   LinearLayout c=styledCard(CARD,LINE);
   String[] items={
+   L("Full player লম্বায় বড় — গোল ছবি প্রায় পুরো width জুড়ে, buttonগুলোও বড়, নিচে খালি জায়গা আর নেই; তবু এক page-এই পুরো দেখা যাবে, scroll লাগবে না","Full player is taller and bigger — artwork nearly full width, larger buttons, no empty space at the bottom; still fits one page with no scroll"),
+   L("Location icon উপরের bar-এ নয় — Timer page-এর countdown card-এর ভিতরে আর Calendar page-এর summary card-এর ভিতরে, যেখানে সেহরি-ইফতারের সময় দেখা যায় ওখানেই; এক জায়গায় বদলালে দুই জায়গাতেই same হবে","Location is no longer in the top bar — it sits inside the Timer countdown card and the Calendar summary card, where sehri/iftar times are shown; changing it once applies everywhere"),
+   L("উপরের bar-এর icon গোছানো — বামে logo ও নাম, ডানে একই মাপের গোল Search, Notification ও Menu button সারিবদ্ধভাবে","Top bar icons tidied — logo and name on the left, equal round Search, Notification and Menu buttons in a neat row on the right"),
    L("কিবলা compass professional: smooth ঘূর্ণন, degree tick, সোনালি তীর ও কাবা marker, ঠিক দিকে গেলে সবুজ glow ও হালকা vibration","Professional Qibla compass: smooth rotation, degree ticks, gold needle with Kaaba marker, green glow and a gentle buzz when aligned"),
    L("Location button এখন শুধু Timer ও Calendar page-এ — অন্য page-এর উপরে আর থাকবে না","Location button now only on Timer and Calendar pages — no longer on top of other pages"),
    L("Player-এর নিচের button আর কাটা নয় — full player এক page-এই পুরো দেখা যাবে, scroll লাগবে না; shuffle/downloadসহ সব button ভিতরে","Player bottom buttons no longer cut — the full player fits one page with no scroll; shuffle, download and every button inside"),
