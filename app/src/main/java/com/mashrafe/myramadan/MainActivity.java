@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="6.7";
+ static final String VERSION="6.8";
  String screen="home"; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -215,7 +215,15 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(size),dp(size));f.setLayoutParams(lp);
   Icon ic=new Icon(kind,fg);FrameLayout.LayoutParams ilp=new FrameLayout.LayoutParams(dp(24),dp(24));
   ilp.gravity=Gravity.CENTER;f.addView(ic,ilp);
-  LinearLayout wrap=col();wrap.addView(f);return wrap;}
+  LinearLayout wrap=col();wrap.setGravity(Gravity.CENTER);
+  wrap.setLayoutParams(new LinearLayout.LayoutParams(dp(size),dp(size)));
+  wrap.addView(f);return wrap;}
+ // Make a whole button tree (wrap + circle + icon) receive the tap, so a
+ // tap anywhere on the visible circle works — not only on the outer wrap.
+ void clickTree(View v,View.OnClickListener cl){
+  v.setClickable(true);v.setFocusable(true);v.setOnClickListener(cl);
+  if(v instanceof ViewGroup){ViewGroup g=(ViewGroup)v;
+   for(int i=0;i<g.getChildCount();i++)clickTree(g.getChildAt(i),cl);}}
  void addGap(LinearLayout l,int h){View v=new View(this);v.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(h)));l.addView(v);}
  Button btn(String s,boolean primary){Button b=new Button(this);b.setText(s);b.setAllCaps(false);
   b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,15);b.setTypeface(SEMIB);b.setLetterSpacing(0.01f);
@@ -1252,6 +1260,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    .setItems(items,(d,w)->{juzFilter=w;show("quran",false,true);})
    .setNegativeButton(L("বন্ধ","Close"),null).show();}
  void quranExtras(){
+  final Dialog[] extrasDlg={null};
   LinearLayout box=col();box.setPadding(dp(20),dp(8),dp(20),dp(8));
   // khatm plan
   int read=P.getInt("khatm_read",0);
@@ -1273,7 +1282,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);
    LinearLayout rr=row();
    for(int n:recent){TextView ch=chip("▶ "+Data.SURAH_BN[n-1],n==audioSurah);
-    ch.setOnClickListener(v->{curSurah=n;show("surah",true);});rr.addView(ch);}
+    ch.setOnClickListener(v->{if(extrasDlg[0]!=null)extrasDlg[0].dismiss();openPlayer(n,false);});rr.addView(ch);}
    hs.addView(rr);box.addView(hs);}
   // playlist
   java.util.List<Integer> pl=csvInts("playlist_surahs");
@@ -1284,14 +1293,14 @@ public class MainActivity extends Activity implements SensorEventListener{
    box.addView(tv(names.toString(),13.5f,MUT,false));
    LinearLayout pr=row();
    Button playAll=btn("▶ "+L("Playlist চালান","Play playlist"),true);
-   playAll.setOnClickListener(v->openPlayer(pl.get(0),true));
+   playAll.setOnClickListener(v->{if(extrasDlg[0]!=null)extrasDlg[0].dismiss();openPlayer(pl.get(0),true);});
    Button clearPl=btn(L("Playlist মুছুন","Clear"),false);
    clearPl.setOnClickListener(v->{saveCsv("playlist_surahs",new ArrayList<>());show("quran",false,true);});
    pr.addView(playAll,new LinearLayout.LayoutParams(0,-2,1.4f));
    pr.addView(clearPl,new LinearLayout.LayoutParams(0,-2,1));box.addView(pr);}
   ScrollView sv=new ScrollView(this);sv.addView(box);
-  dlg().setTitle(L("কুরআন — আরও","Quran — more")).setView(sv)
-   .setNegativeButton(L("বন্ধ","Close"),null).show();}
+  extrasDlg[0]=dlg().setTitle(L("কুরআন — আরও","Quran — more")).setView(sv)
+   .setNegativeButton(L("বন্ধ","Close"),null).create();extrasDlg[0].show();}
  String normDigits(String q){StringBuilder b=new StringBuilder();
   for(char c:q.toCharArray())b.append(c>='০'&&c<='৯'?(char)('0'+c-'০'):c);return b.toString();}
  void renderSurahList(LinearLayout box,String q){
@@ -1316,8 +1325,9 @@ public class MainActivity extends Activity implements SensorEventListener{
    TextView ar=tv(s.ar,19,GOLD,false);r.addView(ar);
    LinearLayout playB=iconCircle("play",GOLD,0xFF1C2A1A,46);
    playB.setContentDescription(L("তিলাওয়াত শুনুন","Listen"));
-   playB.setOnClickListener(v->openPlayer(s.n,false));
-   r.addView(playB);
+   final int playN=s.n;
+   clickTree(playB,v->openPlayer(playN,false));
+   r.addView(playB);playB.bringToFront();
    cd.addView(r);
    final int n=s.n;cd.setOnClickListener(v->{curSurah=n;show("surah",true);});
    box.addView(cd);}
@@ -1425,7 +1435,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    play.setBackground(round(GOLD,44,0));play.setElevation(dp(8));
    play.setContentDescription(L("Play / Pause","Play / Pause"));
    audioPlayIcon=play;
-   play.setOnClickListener(v->toggleSurahAudio(s));
+   play.setOnClickListener(v->openPlayer(s.n,false));
    LinearLayout fwd=iconCircle("forward",CARD2,ACC,54);fwd.setContentDescription(L("১০ সেকেন্ড সামনে","Forward 10 seconds"));
    fwd.setOnClickListener(v->seekAudio(10000));
    LinearLayout nxB=iconCircle("next",CARD2,ACC,54);nxB.setContentDescription(L("পরের সূরা","Next surah"));
@@ -1910,7 +1920,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   Button close=btn("✕",false);close.setLayoutParams(new LinearLayout.LayoutParams(dp(52),dp(52)));
   close.setOnClickListener(v->{stopAudio();show(screen,false,true);});
   m.addView(close);
-  m.setOnClickListener(v->{if(audioSurah>0){curSurah=audioSurah;show("player",true);}});
+  View.OnClickListener openFull=v->{if(audioSurah>0)openPlayer(audioSurah,audioFromPlaylist);};
+  clickTree(t,openFull);m.setOnClickListener(openFull);
   return m;}
  void toggleCurrentAudio(){
   if(player==null||!audioPrepared)return;
@@ -2542,6 +2553,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
   LinearLayout c=styledCard(CARD,LINE);
   String[] items={
+   L("Full player না খোলার সমস্যা ঠিক: সূরার list, সূরার page, সম্প্রতি শোনা, Playlist ও mini player — সব জায়গায় Play চাপলেই full player page খুলবে","Fixed full player not opening: Play in the surah list, surah page, recently played, playlist and mini player now all open the full player page"),
+   L("Play button-এর পুরো গোল জায়গায় tap কাজ করবে; Playlist dialog player-এর উপরে আটকে থাকবে না","The whole round Play button is tappable; the playlist dialog no longer stays on top of the player"),
    L("সূরায় Play চাপলেই বড় full player page খুলবে: বড় গোল ছবি, নাম, seek bar সময়সহ, আগের/পরের সূরা, বড় play/pause, repeat, ±১০ সেকেন্ড, speed, favourite ও Download — সব button কাজ করবে","Tapping Play on a surah opens a full player page: big round artwork, name, seek bar with times, previous/next, big play/pause, repeat, ±10 seconds, speed, favourite and Download — every button works"),
    L("Player থেকে Back গেলে সূরার list-এর ঠিক ওই সূরার জায়গাতেই ফিরবে — উপরে বা নিচে নয়","Back from the player returns to the exact same surah in the list — not top or bottom"),
    L("Mini player-এ tap করলেও full player page খুলবে; Back দিলে আগের page-এ ফিরবে, তিলাওয়াত চলতেই থাকবে","Tapping the mini player also opens the full player; Back returns, recitation keeps playing"),
