@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="8.4";
+ static final String VERSION="8.5";
  String screen="home"; int seerahIdx=0,pillarIdx=0; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -4169,14 +4169,15 @@ public class MainActivity extends Activity implements SensorEventListener{
   page.addView(c);
   LinearLayout hc=card();hc.addView(heading(L("আমার বাকি app","My other apps"),18,TX));page.addView(hc);
   String[][] apps={
-   {"1","My Strength Builder","You are stronger than the urge.","promo_strength_builder","https://github.com/Mashrafe0274/my-strength-builder-updates/releases/latest/download/My-Strength-Builder.apk","Open Now"},
-   {"2","My Step Counter","Walk daily, stay healthy.","promo_step_counter","https://github.com/Mashrafe0274/MyStepCounter/releases/latest/download/MyStepCounter.apk","Open Now"},
-   {"3","My Expense","Track easily, spend wisely.","promo_expense","https://github.com/Mashrafe0274/MyExpense/releases/latest/download/MyExpense.apk","Open Now"},
-   {"4","My Social Tracker","All followers in one place.","promo_social_tracker","https://github.com/Mashrafe0274/MySocialTracker/releases/latest/download/MySocialTracker.apk","Open Now"},
-   {"5","My Gaming App","Play, win, level up.","promo_gaming_app","https://github.com/Mashrafe0274/MyGamingApp/releases/latest/download/MyGamingApp.apk","Play Now"},
-   {"6","My GK Master","Grow knowledge, be a Master.","promo_gk_master","https://github.com/Mashrafe0274/MyGKMaster/releases/latest/download/MyGKMaster.apk","Open Now"},
-   {"7","My Weather App","Weather, alerts and disasters.","promo_weather","https://github.com/Mashrafe0274/MyWeatherApp/releases/latest/download/MyWeatherApp.apk","Open Now"},
-   {"8","My Calculator Pro","Fast, exact, professional.","promo_calculator_pro","https://github.com/Mashrafe0274/MyCalculatorPro/releases/latest/download/MyCalculatorPro.apk","Open Now"}};
+   {"1","My Strength Builder","খারাপ অভ্যাস ছাড়তে সাহায্য করে","promo_strength_builder","https://github.com/Mashrafe0274/my-strength-builder-updates/releases/latest/download/My-Strength-Builder.apk","Open Now"},
+   {"2","My Step Counter","প্রতিদিনের হাঁটা ও স্বাস্থ্য গোনে","promo_step_counter","https://github.com/Mashrafe0274/MyStepCounter/releases/latest/download/MyStepCounter.apk","Open Now"},
+   {"3","My Expense","আয়-খরচের হিসাব রাখে","promo_expense","https://github.com/Mashrafe0274/MyExpense/releases/latest/download/MyExpense.apk","Open Now"},
+   {"4","My Social Tracker","সব social follower এক জায়গায়","promo_social_tracker","https://github.com/Mashrafe0274/MySocialTracker/releases/latest/download/MySocialTracker.apk","Open Now"},
+   {"5","My Gaming App","মজার game খেলে জেতো","promo_gaming_app","https://github.com/Mashrafe0274/MyGamingApp/releases/latest/download/MyGamingApp.apk","Play Now"},
+   {"6","My GK Master","সাধারণ জ্ঞান শেখো ও quiz দাও","promo_gk_master","https://github.com/Mashrafe0274/MyGKMaster/releases/latest/download/MyGKMaster.apk","Open Now"},
+   {"7","My Weather App","আবহাওয়া ও দুর্যোগের সতর্কতা","promo_weather","https://github.com/Mashrafe0274/MyWeatherApp/releases/latest/download/MyWeatherApp.apk","Open Now"},
+   {"8","My Calculator Pro","হিসাব ও দরকারি tool একসাথে","promo_calculator_pro","https://github.com/Mashrafe0274/MyCalculatorPro/releases/latest/download/MyCalculatorPro.apk","Open Now"},
+   {"10","My Show Downloader","প্রিয় show শোনো ও download করো","promo_show_downloader","https://github.com/Mashrafe0274/MyDownloader/releases/latest/download/MyDownloader.apk","Open Now"}};
   for(int i=0;i<apps.length;i+=2){LinearLayout rowL=row();rowL.setPadding(dp(14),0,dp(14),0);
    for(int j=i;j<Math.min(i+2,apps.length);j++){String[] a=apps[j];
     LinearLayout cd=col();cd.setBackground(round(CARD,16,LINE));cd.setPadding(dp(12),dp(12),dp(12),dp(12));
@@ -4190,9 +4191,9 @@ public class MainActivity extends Activity implements SensorEventListener{
     FrameLayout logoWrap=new FrameLayout(this);logoWrap.addView(logo);
     TextView badge=tv(a[0],11,0xFF1C2A1A,true);badge.setGravity(Gravity.CENTER);
     badge.setBackground(round(GOLD,11,0));
-    FrameLayout.LayoutParams blp=new FrameLayout.LayoutParams(dp(22),dp(22));
+    FrameLayout.LayoutParams blp=new FrameLayout.LayoutParams(dp(26),dp(22));
     blp.gravity=Gravity.TOP|Gravity.RIGHT;logoWrap.addView(badge,blp);cd.addView(logoWrap);
-    cd.addView(tv(a[1],15,TX,true));cd.addView(tv(a[2],12,MUT,false));
+    TextView nmTv=tv(a[1],15,TX,true);nmTv.setMinLines(2);cd.addView(nmTv);TextView tgTv=tv(a[2],12,MUT,false);tgTv.setMinLines(2);cd.addView(tgTv);
     cd.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(a[4])));}
      catch(Exception e){toast(L("Link খোলা যায়নি","Could not open link"));}});
     Button open=btn(a[5],true);
