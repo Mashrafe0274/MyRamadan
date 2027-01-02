@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.mashrafe.myramadan" android:versionCode="11" android:versionName="6.1">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.mashrafe.myramadan" android:versionCode="12" android:versionName="6.2">
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
@@ -8,7 +8,7 @@
 <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
 <!-- Exact prayer alarms: SCHEDULE_EXACT_ALARM covers Android 12 and is
      user-grantable on 13+; USE_EXACT_ALARM (13+, auto-granted) covers this
-     app's core alarm function so Sehri/Iftar/Fajr are not silently inexact
+     app's core alarm function so Sehri/Iftar are not silently inexact
      on Android 14+ where SCHEDULE_EXACT_ALARM is denied by default.
      MainActivity.scheduleAll already falls back to setAndAllowWhileIdle if
      neither is granted. Note: Google Play restricts USE_EXACT_ALARM to
@@ -16,7 +16,10 @@
 <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
 <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
 <uses-permission android:name="android.permission.VIBRATE"/>
-<!-- No FOREGROUND_SERVICE / WAKE_LOCK: alarms use RTC_WAKEUP and the
+<!-- Required by MediaPlayer.setWakeMode() so tilawat keeps playing with
+     the screen off; without it start() throws SecurityException (crash). -->
+<uses-permission android:name="android.permission.WAKE_LOCK"/>
+<!-- No FOREGROUND_SERVICE: alarms use RTC_WAKEUP and the
      receiver only posts a notification + reschedules, so no foreground
      service is needed. -->
 <application android:label="My Ramadan" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@style/AppTheme" android:allowBackup="false" android:usesCleartextTraffic="false" android:supportsRtl="true" android:enableOnBackInvokedCallback="true">

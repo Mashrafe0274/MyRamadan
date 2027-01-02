@@ -3,7 +3,8 @@ import android.app.*;import android.content.*;import android.os.Build;
 import java.util.Objects;
 
 /**
- * Prayer/Sehri/Iftar alarm notifications, plus rescheduling after events
+ * Sehri/Iftar alarm notifications (Ramadan only; no prayer alerts),
+ * plus rescheduling after events
  * that invalidate AlarmManager registrations or the local clock:
  * boot, timezone change, manual time set, date change, app update.
  * (The matching intent-filter actions are declared in AndroidManifest.xml;
@@ -118,8 +119,8 @@ public class AlarmReceiver extends BroadcastReceiver{
  static void ensureChannel(Context c,NotificationManager nm){
   if(Build.VERSION.SDK_INT<26) return;
   NotificationChannel ch=new NotificationChannel(
-   CHANNEL_ID,"রমজান ও নামাজ",NotificationManager.IMPORTANCE_HIGH);
-  ch.setDescription("সেহরি, ইফতার ও নামাজের সময়ের reminder");
+   CHANNEL_ID,"রমজান",NotificationManager.IMPORTANCE_HIGH);
+  ch.setDescription("রমজানে সেহরি ও ইফতারের reminder");
   ch.enableVibration(true);
   ch.setVibrationPattern(new long[]{0,250,150,250});
   ch.enableLights(true);
