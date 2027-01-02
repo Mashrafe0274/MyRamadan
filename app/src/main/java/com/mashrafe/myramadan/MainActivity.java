@@ -604,7 +604,6 @@ public class MainActivity extends Activity implements SensorEventListener{
    case "location":pageLocation();break;
    case "search":pageSearch();break;
    case "menu":pageMenu();break;
-   case "history":pageHistory();break;
    case "seerah":pageSeerah();break;
    case "seerahch":pageSeerahChapter();break;
    case "pillars":pagePillars();break;
@@ -684,7 +683,7 @@ public class MainActivity extends Activity implements SensorEventListener{
     n.addView(sp,new LinearLayout.LayoutParams(0,-2,1));continue;}
    boolean sel=scr.equals(it[0])||(it[0].equals("quran")&&Arrays.asList("surah","hadith","downloads","playlist").contains(scr))
     ||(it[0].equals("ibadah")&&Arrays.asList("dua","tasbih","names","zakat","qibla","seerah","seerahch","pillars","pillar").contains(scr))
-    ||(it[0].equals("settings")&&Arrays.asList("privacy","developer","features","location","history","notifications").contains(scr));
+    ||(it[0].equals("settings")&&Arrays.asList("privacy","developer","features","location","notifications").contains(scr));
    LinearLayout b=col();b.setGravity(Gravity.CENTER);b.setPadding(dp(2),dp(4),dp(2),dp(4));
    if(sel)b.setBackground(round(dark?0xFF2C5B44:0xFFDCE6D2,24,0));
    Icon ic=new Icon(it[3],sel?(dark?0xFFF3EBD8:DEEP):MUT);
@@ -3093,8 +3092,6 @@ public class MainActivity extends Activity implements SensorEventListener{
   cU.addView(settingRow("search",L("Update আছে কিনা দেখুন","Check for update"),"My Ramadan v"+VERSION+"",null,v->checkUpdate(true)));
   addDivider(cU);
   cU.addView(settingRow("refresh",L("নিজে নিজে Update খোঁজা","Auto update check"),L("App খুললে নতুন version খুঁজবে","Check on open"),styledSwitch("auto_update",true),null));
-  addDivider(cU);
-  cU.addView(settingRow("star",L("নতুন কী যোগ হলো","What's new"),"My Ramadan v"+VERSION+"",null,v->show("history",true)));
   page.addView(cU);
   // more
   LinearLayout menu=styledCard(CARD,LINE);
@@ -3354,80 +3351,6 @@ public class MainActivity extends Activity implements SensorEventListener{
       toast(L("Playlist থেকে বাদ","Removed from playlist"));}
      else{cur.add(fn);toast(L("Playlist-এ যোগ হয়েছে ✓","Added to playlist ✓"));}
      saveActivePlaylist(cur);show("playlist",false,true);}));}
- }
- void pageHistory(){
-  hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
-  LinearLayout c=styledCard(CARD,LINE);
-  String[] items={
-   L("Player-এর + icon-এর নিচে Add playlist লেখা — click করলেই সব Playlist দেখা যাবে, আগের Playlist-এ save করা যাবে, নতুন Playlist বানিয়েও save করা যাবে","Add playlist label under the player's + icon — tap to see all playlists, save into an existing one, or create a new playlist and save"),
-   L("Timer পুরো এক screen-এ — নিচের নামাজের card আর কাটা নয়, SEHRI/IFTAR লেখাও পুরো দেখাবে, scroll লাগবে না","Timer fits one screen — the prayer card at the bottom is no longer cut, SEHRI/IFTAR labels fully visible, no scroll"),
-   L("Settings গোছানো — ১ থেকে ৭ নম্বর section: চেহারা ও ভাষা, Player, Location, সময়, Backup, Update, আরও; সব লেখা বাংলায়, icon নাম অনুযায়ী","Settings tidied into numbered sections 1–7: appearance & language, Player, Location, times, Backup, Update, More; Bangla labels, name-matched icons"),
-   L("নবীজি (সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম)-এর জীবনী আরও বিস্তারিত — তারিখ অনুযায়ী সব বড় ঘটনার তালিকা, প্রতিটা অধ্যায়ে ঘটনা ধরে ধরে full details, আর প্রতিদিনের জীবনযাপন","Seerah in far more detail — a date-by-date list of all major events, event-by-event detail in every chapter, and his daily routine"),
-   L("সীরাত শোনা যাবে — আসল মানুষের বাংলা lecture (শাইখ সাইফুদ্দিন বেলাল মাদানি), সূরার মতো play/pause; কোনো AI কণ্ঠ নয়","Listen to the Seerah — real human Bangla lectures (Sheikh Saifuddin Belal Madani) with play/pause like a surah; no AI voice"),
-   L("Heart-এ click করলেই সূরা Favourite list-এ save হবে — কুরআন page-এর Favourite button-এ সংখ্যাসহ list দেখা যাবে","Tap the heart to save a surah to the Favourite list — see it with a count from the Favourite button on the Quran page"),
-   L("Player থেকে সব সূরার list — সব সূরা button-এ tap করলেই ১১৪ সূরা serial অনুযায়ী","All-surahs list from the player — tap All surahs to see all 114 in serial order"),
-   L("Player-এ Playlist লেখার বদলে + icon — + চাপলেই সূরা Playlist-এ যোগ হবে; Playlist page-এ সব ১১৪ সূরা serial অনুযায়ী list, ওখান থেকেও যোগ/বাদ দেওয়া যাবে","Plus icon instead of the Playlist label in the player — tap + to add the surah; the Playlist page lists all 114 surahs in serial order to add or remove"),
-   L("Timer-এর সোনালি circle আরও বড় — পুরো page এক screen-এই, scroll ছাড়া, কিছু কাটা নয়","Bigger golden Timer circle — whole page on one screen, no scroll, nothing cut"),
-   L("Settings গোছানো — Backup ও Update আলাদা card-এ, সব option পরিষ্কার সারিতে","Settings tidied — Backup and Update in separate cards, every option in a clear row"),
-   L("কুরআন page-এ Download ও Playlist button — Download করা সূরার list (offline চলবে, sizeসহ, মুছতেও পারবেন) আর Playlist page (চালানো, বাদ দেওয়া, clear)","Download and Playlist buttons on the Quran page — downloaded surah list (plays offline, with size and delete) and a Playlist page (play, remove, clear)"),
-   L("Download-এর সময় progress % দেখাবে; download করা সূরা app-এর ভিতরে নিরাপদে থাকবে, cache clear হলেও মুছবে না","Download shows progress %; downloaded surahs are kept safely inside the app, not lost when cache clears"),
-   L("নবীজি (সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম)-এর জীবনী — জন্ম থেকে ওফাত পর্যন্ত অধ্যায় অনুযায়ী A-Z, সূত্র: কুরআন, সহিহ বুখারি, সহিহ মুসলিম ও আর-রাহীকুল মাখতুম","Seerah of the Prophet Muhammad (peace be upon him) — birth to passing, chapter by chapter A-Z; sources: Quran, Sahih Bukhari, Sahih Muslim, Ar-Raheeq Al-Makhtum"),
-   L("ইসলামের পাঁচ স্তম্ভ — কালিমা, নামাজ, রোজা, যাকাত ও হজ; tap করলেই সংক্ষিপ্ত বিবরণ","Five Pillars of Islam — Kalima, prayer, fasting, zakat and Hajj; tap for a short summary"),
-   L("রমজান ক্যালেন্ডার তিন ভাগে সাজানো — প্রথম ১০ দিন রহমত, মাঝের ১০ দিন মাগফিরাত, শেষ ১০ দিন নাজাত","Ramadan calendar in three parts — first 10 days Rahmat, middle 10 Maghfirat, last 10 Najat"),
-   L("Play চাপলেই ছোট সুন্দর loading pill দেখাবে — ঘূর্ণায়মান spinner, \"তিলাওয়াত load হচ্ছে…\" লেখা ও buffer-এর %; তিলাওয়াত শুরু হলেই নিজে লুকিয়ে যাবে, mini player-এও loading বোঝা যাবে","Tapping Play now shows a small, clear loading pill at once — spinning indicator, \"Loading recitation…\" and the buffer %; it hides itself when playback starts, and the mini player shows loading too"),
-   L("সব page-এ একই professional design — লেখা এখন একই size scale-এ (caption/body/subtitle/heading), কোনো page-এ লেখা বড়-ছোট নয়; Dark ও White দুই mode-এই রং পরিষ্কার","One professional design on every page — text now follows a single size scale (caption/body/subtitle/heading) so nothing drifts; colours stay clear in both Dark and White mode"),
-   L("Icon নাম অনুযায়ী ঠিক: Bug Report-এ mail, Auto Update-এ refresh, Restore/Import-এ download, Export-এ upload, Exact alarm ও সময় ঠিক করায় clock, Player theme-এ palette, Appearance-এ theme icon","Icons now match their names: mail for Bug Report, refresh for Auto Update, download for Restore/Import, upload for Export, clock for exact alarm and time adjustment, palette for player theme, theme icon for Appearance"),
-   L("Performance: page দ্রুত খুলবে (কুরআন ও font cache, search-এ অযথা list rebuild নয়), animation smooth, player artwork cache হয়ে প্রতি tick-এ আবার আঁকা হবে না, compass sensor শুধু কিবলা page-এ চলবে","Performance: pages open faster (Quran and font caching, no wasteful list rebuild while searching), smoother animation, player artwork is cached instead of repainted every tick, and the compass sensor runs only on the Qibla page"),
-   L("Audio তাড়াতাড়ি play হবে — কুরআন page খুললেই audio server-এর ঠিকানা আগেই তৈরি থাকে, Play চাপলেই buffer শুরু","Audio starts faster — the audio server address is prepared as soon as the Quran page opens, so buffering begins the moment you tap Play"),
-   L("Full player লম্বায় বড় — গোল ছবি প্রায় পুরো width জুড়ে, buttonগুলোও বড়, নিচে খালি জায়গা আর নেই; তবু এক page-এই পুরো দেখা যাবে, scroll লাগবে না","Full player is taller and bigger — artwork nearly full width, larger buttons, no empty space at the bottom; still fits one page with no scroll"),
-   L("Location icon উপরের bar-এ নয় — Timer page-এর countdown card-এর ভিতরে আর Calendar page-এর summary card-এর ভিতরে, যেখানে সেহরি-ইফতারের সময় দেখা যায় ওখানেই; এক জায়গায় বদলালে দুই জায়গাতেই same হবে","Location is no longer in the top bar — it sits inside the Timer countdown card and the Calendar summary card, where sehri/iftar times are shown; changing it once applies everywhere"),
-   L("উপরের bar-এর icon গোছানো — বামে logo ও নাম, ডানে একই মাপের গোল Search, Notification ও Menu button সারিবদ্ধভাবে","Top bar icons tidied — logo and name on the left, equal round Search, Notification and Menu buttons in a neat row on the right"),
-   L("কিবলা compass professional: smooth ঘূর্ণন, degree tick, সোনালি তীর ও কাবা marker, ঠিক দিকে গেলে সবুজ glow ও হালকা vibration","Professional Qibla compass: smooth rotation, degree ticks, gold needle with Kaaba marker, green glow and a gentle buzz when aligned"),
-   L("Location button এখন শুধু Timer ও Calendar page-এ — অন্য page-এর উপরে আর থাকবে না","Location button now only on Timer and Calendar pages — no longer on top of other pages"),
-   L("Player-এর নিচের button আর কাটা নয় — full player এক page-এই পুরো দেখা যাবে, scroll লাগবে না; shuffle/downloadসহ সব button ভিতরে","Player bottom buttons no longer cut — the full player fits one page with no scroll; shuffle, download and every button inside"),
-   L("Player option-এ button লম্বা/লেখা কাটা ঠিক: Treble, sleep timerসহ সব option পুরো দেখাবে; option বদলালে সঙ্গে সঙ্গে selected দেখাবে","Player options fixed: no tall squeezed buttons or cut text — Treble, sleep timer and every option fully visible; selections update at once"),
-   L("Notification bar-এ media control: আগের/পরের সূরা, Play/Pause, Stop ও seek bar — সব কাজ করবে; notification-এ tap করলে full player খুলবে","Notification bar media controls: previous/next surah, Play/Pause, Stop and seek bar — all working; tapping the notification opens the full player"),
-   L("উপরে Menu button ছোট — বাকি button-গুলোর মাপেই, বড় দেখাবে না","Top Menu button smaller — same size as the other header buttons"),
-   L("Settings-এ option: আগের জায়গা থেকে play হবে কিনা নিজে বেছে নিন — চালু থাকলে আগের জায়গা থেকে, বন্ধ থাকলে শুরু থেকে চলবে","Settings option: choose whether playback resumes from the last position — on resumes, off starts from the beginning"),
-   L("Settings-এ Player Premium Theme: সবুজ সোনালি, মধ্যরাত নীল, রাজকীয় বেগুনি ও আইভরি সবুজ — বেছে নিলেই full player-এর রং বদলে যাবে","Player Premium Theme in Settings: Emerald Gold, Midnight Blue, Royal Purple and Ivory Sage — picking one recolours the full player at once"),
-   L("Full player না খোলার সমস্যা ঠিক: সূরার list, সূরার page, সম্প্রতি শোনা, Playlist ও mini player — সব জায়গায় Play চাপলেই full player page খুলবে","Fixed full player not opening: Play in the surah list, surah page, recently played, playlist and mini player now all open the full player page"),
-   L("Play button-এর পুরো গোল জায়গায় tap কাজ করবে; Playlist dialog player-এর উপরে আটকে থাকবে না","The whole round Play button is tappable; the playlist dialog no longer stays on top of the player"),
-   L("সূরায় Play চাপলেই বড় full player page খুলবে: বড় গোল ছবি, নাম, seek bar সময়সহ, আগের/পরের সূরা, বড় play/pause, repeat, ±১০ সেকেন্ড, speed, favourite ও Download — সব button কাজ করবে","Tapping Play on a surah opens a full player page: big round artwork, name, seek bar with times, previous/next, big play/pause, repeat, ±10 seconds, speed, favourite and Download — every button works"),
-   L("Player থেকে Back গেলে সূরার list-এর ঠিক ওই সূরার জায়গাতেই ফিরবে — উপরে বা নিচে নয়","Back from the player returns to the exact same surah in the list — not top or bottom"),
-   L("Mini player-এ tap করলেও full player page খুলবে; Back দিলে আগের page-এ ফিরবে, তিলাওয়াত চলতেই থাকবে","Tapping the mini player also opens the full player; Back returns, recitation keeps playing"),
-   L("উপরে My Ramadan পুরো নাম — আর কাটা নয়; ছোট screen-এও পুরো দেখাবে","Full My Ramadan name on top — never truncated, even on small screens"),
-   L("ইবাদত page-এ তাসবিহ, দোয়া, ৯৯ নাম, যাকাত হিসাব ও কিবলার button প্রথম screen-এই — page আর খালি নয়","Ibadah buttons (tasbih, dua, 99 Names, zakat, qibla) on the first screen — page no longer empty"),
-   L("ছোট page-এ বড় খালি hero আর হবে না; Calendar-এর লেখা ডানদিকে ঢাকা পড়বে না","No giant empty hero on short pages; Calendar text no longer covered at the right edge"),
-   L("Page transition smooth: শুধু content বদলায়, উপরের bar ও নিচের navigation স্থির থাকে","Smooth page transition: only content moves, top bar and bottom navigation stay still"),
-   L("উপরে three-line menu বাদ — সুন্দর সোনালি grid Menu button","Three-line menu replaced with a beautiful gold grid Menu button"),
-   L("Menu page: main section-এ tap করলে sub-section খোলে, sub-এ tap করলে related page","Menu page: tap a main section for sub-sections, tap a sub to open its page"),
-   L("ইবাদত page-এ তাসবিহ, দোয়া, ৯৯ নাম, যাকাত হিসাব ও কিবলা","Ibadah page: tasbih, dua, 99 Names, zakat calculator & qibla"),
-   L("Search button উপরে Notification-এর পাশে; Settings-এ আর নেই","Search button on top beside Notifications; no longer in Settings"),
-   L("কুরআন page সহজ: খুললেই সব ১১৪ সূরা একসাথে list-এ; খতম/Playlist/সম্প্রতি শোনা এক button-এ","Simple Quran page: all 114 surahs listed at once; Khatm/Playlist/Recent in one button"),
-   L("হাদিস page সহজ: search ও category-র পর সরাসরি হাদিসের list","Simple Hadith page: search and category, then the hadith list"),
-   L("Audio player নতুন professional design: পরিষ্কার now-playing card, বড় play button, এক সারিতে সব action","New professional audio player: clean now-playing card, big play button, actions in one row"),
-   L("একটা সূরা ভাঙা অংশে নয় — পুরো সূরা একসাথে শুরু থেকে শেষ পর্যন্ত play হবে","A surah plays whole, start to finish — never in pieces"),
-   L("Backup folder-এ একটাই backup file — প্রতিবার একই file-এ overwrite, নতুন timestamp file নয়, তাই Google Drive-এ বারবার upload notification আসবে না ইনশাআল্লাহ","One single backup file — overwritten in place every time, no new timestamped files, so no repeated Drive upload notifications"),
-   L("একই file-এর ভিতরে আগের ভালো backup ও নতুন backup দুই slot-এ checksumসহ — লেখা fail হলে আগের ভালো backup থেকে restore করা যাবে","Previous good and new backup kept as two checksummed slots in the one file — a failed write still restores the previous good backup"),
-   L("পুরোনো timestamp backup file থেকেও Restore কাজ করবে; প্রথম সফল backup-এর পর পুরোনো file সরিয়ে একটাই file থাকবে","Restore still works from old timestamped backup files; after the first successful backup only the one file remains"),
-   L("Professional audio player: বড় play/pause, waveform, volume, equalizer, sleep timer, mini player, lock screen ও background play","Professional audio player with waveform, volume, equalizer, sleep timer, mini player, lock screen & background play"),
-   L("Playlist, shuffle, auto next, সম্প্রতি শোনা, সময় bookmark ও resume","Playlist, shuffle, auto next, recently played, time bookmark & resume"),
-   L("পারা অনুযায়ী সূরা ভাগ ও সূরার পরিচিতি","Surahs grouped by juz with surah introduction"),
-   L("নিচে Profile-এর জায়গায় Settings; উপরে Notification icon","Settings replaces Profile in bottom bar; Notification icon on top"),
-   L("Timer button স্পষ্ট উঠে থাকবে, Home-এর card কাটা নয়","Timer button clearly raised, Home cards not cut"),
-   L("যে feature নেই তার option নেই","No option for a feature that does not exist"),
-   L("নিচে মাঝখানে উঠে-থাকা Timer button — app খুললেই Timer page","Raised centre Timer button — app opens on Timer"),
-   L("Timer পুরো গোল ও professional; Hours / Minutes / Seconds শুধু English","Full-circle professional timer; Hours / Minutes / Seconds in English only"),
-   L("রমজান শুরুর ১ দিন আগে থেকে সেহরি-ইফতার কার্যক্রম; আগে শুধু রমজান বাকি কত দিন","Sehri/Iftar activity from one day before Ramadan; before that, days remaining"),
-   L("কোনো task/checklist নেই","No task or checklist anywhere"),
-   L("কুরআন ও হাদিস দুই section; ১১৪ সূরার তিলাওয়াত list থেকেই play","Quran & Hadith sections; play any of 114 surahs from the list"),
-   L("হাদিস search, bookmark, আরবি + বাংলা অর্থ + মান + বই","Hadith search, bookmark, Arabic + Bangla meaning + grade + book"),
-   L("Calendar আরও সুন্দর; সব icon নাম অনুযায়ী, Settings icon ঠিক","Nicer calendar; icons match their names, Settings icon fixed"),
-   L("Google Drive backup picker সরাসরি Drive-এ খুলবে","Google Drive backup picker opens in Drive")};
-  for(int i=0;i<items.length;i++){LinearLayout r=row();r.setPadding(dp(2),dp(8),dp(2),dp(8));
-   r.addView(new Icon("check",ACC));
-   r.addView(tv("  "+num(i+1)+". "+items[i],15,TX,false),new LinearLayout.LayoutParams(0,-2,1));c.addView(r);}
-  page.addView(c);
  }
  void pagePrivacy(){
   hero(L("Privacy","Privacy"),L("আপনার তথ্য, আপনার নিয়ন্ত্রণে","Your data, under your control"));
@@ -3692,7 +3615,6 @@ public class MainActivity extends Activity implements SensorEventListener{
    {"pin",L("Location","Location"),"location"},
    {"search",L("খুঁজুন / Search","Search"),"search"},
    {"star",L("সব Feature","All features"),"features"},
-   {"calendar",L("নতুন কী যোগ হলো","What's new"),"history"},
    {"shield","Privacy","privacy"},
    {"person","Developer Info","developer"}});
  }
@@ -3776,7 +3698,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    "খতম plan ও Continue","বিভিন্ন category-র দোয়া: আরবি + উচ্চারণ + অর্থ + সূত্র, online আসল তিলাওয়াত (AI নয়)",
    "ডিজিটাল তাসবিহ","মহান আল্লাহ তায়ালার ৯৯ নাম অর্থসহ","কিবলা কম্পাস ও কাছের মসজিদ",
    "যাকাত ও ফিতরা হিসাব","সেহরি ও ইফতার reminder (শুধু রমজানে)","Dark / Light / System mode",
-   "Backup: File Manager / Google Drive, রাত ৯টায় auto, Refresh/Restore","Update popup ও app-এর ভিতরে download/install","Developer Info ও বাকি app","English / বাংলা ভাষা","Mid theme","Favourite সূরা, দোয়া ও ৯৯ নাম","আয়াত bookmark ও Continue","Professional audio player: বড় play/pause, waveform, seek, volume, equalizer, sleep timer, mini player, notification media control, background play","Player Premium Theme (Settings থেকে বেছে নেওয়া যায়): সবুজ সোনালি, মধ্যরাত নীল, রাজকীয় বেগুনি, আইভরি সবুজ","আগের জায়গা থেকে play হবে কিনা Settings থেকে বেছে নেওয়া যায়","শেষ backup সময় ও permission সতর্কতা","Playlist, shuffle, auto next, সম্প্রতি শোনা, সময় bookmark, আগের জায়গা থেকে resume","পারা অনুযায়ী সূরা ভাগ ও সূরার পরিচিতি","নিচে Profile-এর জায়গায় Settings; উপরে Notification icon","নতুন কী যোগ হলো (History)","নবীজি (সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম)-এর জীবনী — জন্ম থেকে ওফাত, অধ্যায় অনুযায়ী A-Z","ইসলামের পাঁচ স্তম্ভ — tap করলেই সংক্ষিপ্ত বিবরণ","রমজান ক্যালেন্ডার তিন ভাগে: রহমত, মাগফিরাত ও নাজাতের ১০ দিন করে","Download করা সূরার list ও Playlist page — offline তিলাওয়াত"};
+   "Backup: File Manager / Google Drive, রাত ৯টায় auto, Refresh/Restore","Update popup ও app-এর ভিতরে download/install","Developer Info ও বাকি app","English / বাংলা ভাষা","Mid theme","Favourite সূরা, দোয়া ও ৯৯ নাম","আয়াত bookmark ও Continue","Professional audio player: বড় play/pause, waveform, seek, volume, equalizer, sleep timer, mini player, notification media control, background play","Player Premium Theme (Settings থেকে বেছে নেওয়া যায়): সবুজ সোনালি, মধ্যরাত নীল, রাজকীয় বেগুনি, আইভরি সবুজ","আগের জায়গা থেকে play হবে কিনা Settings থেকে বেছে নেওয়া যায়","শেষ backup সময় ও permission সতর্কতা","Playlist, shuffle, auto next, সম্প্রতি শোনা, সময় bookmark, আগের জায়গা থেকে resume","পারা অনুযায়ী সূরা ভাগ ও সূরার পরিচিতি","নিচে Profile-এর জায়গায় Settings; উপরে Notification icon","নবীজি (সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম)-এর জীবনী — জন্ম থেকে ওফাত, অধ্যায় অনুযায়ী A-Z","ইসলামের পাঁচ স্তম্ভ — tap করলেই সংক্ষিপ্ত বিবরণ","রমজান ক্যালেন্ডার তিন ভাগে: রহমত, মাগফিরাত ও নাজাতের ১০ দিন করে","Download করা সূরার list ও Playlist page — offline তিলাওয়াত"};
   for(int i=0;i<f.length;i++){LinearLayout r=row();r.setPadding(dp(2),dp(7),dp(2),dp(7));
    r.addView(new Icon("check",ACC));
    r.addView(tv("  "+Prayer.bn(i+1)+". "+f[i],15,TX,false),new LinearLayout.LayoutParams(0,-2,1));
