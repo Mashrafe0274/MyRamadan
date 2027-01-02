@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="7.4";
+ static final String VERSION="7.5";
  String screen="home"; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -655,8 +655,15 @@ public class MainActivity extends Activity implements SensorEventListener{
  }
  // ---------- HOME ----------
  class ArcView extends View{double frac;ArcView(double f){super(MainActivity.this);frac=f;}
-  protected void onMeasure(int w,int h){int sw=getResources().getDisplayMetrics().widthPixels;
-   int ww=Math.min(dp(324),sw-dp(52));setMeasuredDimension(ww,ww);}
+  long animStart=0;boolean animRunning=false;
+  protected void onMeasure(int w,int h){android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
+   int ww=Math.min(dp(300),Math.min(dm.widthPixels-dp(72),(int)(dm.heightPixels*0.35f)));
+   setMeasuredDimension(ww,ww);}
+  protected void onAttachedToWindow(){super.onAttachedToWindow();
+   if(animStart==0)animStart=System.currentTimeMillis();
+   if(!animRunning){animRunning=true;postDelayed(new Runnable(){public void run(){
+    if(!isAttachedToWindow()){animRunning=false;return;}
+    invalidate();postDelayed(this,50);}},50);}}
   protected void onDraw(Canvas cv){
    float cx=getWidth()/2f,cy=getHeight()/2f,r=getWidth()/2f-dp(16);
    Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);p.setStyle(Paint.Style.STROKE);
@@ -671,12 +678,19 @@ public class MainActivity extends Activity implements SensorEventListener{
    p.setStyle(Paint.Style.STROKE);
    p.setStrokeWidth(dp(15));p.setColor(dark?0xFF1D4032:0xFFDCE6D2);
    cv.drawCircle(cx,cy,r,p);
-   // golden glow around the ring, like the approved timer picture
-   p.setStrokeWidth(dp(26));p.setColor(0x22C9A44C);cv.drawCircle(cx,cy,r,p);
-   p.setStrokeWidth(dp(19));p.setColor(0x33C9A44C);cv.drawCircle(cx,cy,r,p);
+   // golden glow around the ring, gently pulsing
+   long nowMs=System.currentTimeMillis();
+   float pulse=0.5f+0.5f*(float)Math.sin(nowMs/700.0);
+   p.setStrokeWidth(dp(24)+dp(6)*pulse);
+   p.setColor(android.graphics.Color.argb((int)(26+26*pulse),201,164,76));cv.drawCircle(cx,cy,r,p);
+   p.setStrokeWidth(dp(17)+dp(4)*pulse);
+   p.setColor(android.graphics.Color.argb((int)(40+34*pulse),201,164,76));cv.drawCircle(cx,cy,r,p);
    p.setStrokeWidth(dp(2));p.setColor(0x66C9A44C);
    cv.drawCircle(cx,cy,r+dp(11),p);cv.drawCircle(cx,cy,r-dp(11),p);
-   float sweep=(float)(360*Math.max(0,Math.min(1,frac)));
+   // entry animation: ring sweeps in smoothly over ~1.4s
+   float entry=animStart==0?1f:Math.min(1f,(nowMs-animStart)/1400f);
+   float eased=1f-(1f-entry)*(1f-entry)*(1f-entry);
+   float sweep=(float)(360*Math.max(0,Math.min(1,frac))*eased);
    SweepGradient grad=new SweepGradient(cx,cy,
     new int[]{0xFF8A6D1F,GOLD,0xFFF3D98B,GOLD,0xFF8A6D1F},
     new float[]{0f,0.35f,0.62f,0.85f,1f});
@@ -688,7 +702,13 @@ public class MainActivity extends Activity implements SensorEventListener{
    float dx=cx+(float)(r*Math.cos(a)),dy=cy+(float)(r*Math.sin(a));
    p.setStyle(Paint.Style.FILL);p.setColor(0x55C9A44C);cv.drawCircle(dx,dy,dp(15),p);
    p.setColor(GOLD);cv.drawCircle(dx,dy,dp(8),p);
-   p.setColor(dark?0xFFFFF3D6:0xFFFFFFFF);cv.drawCircle(dx,dy,dp(3.5f),p);}}
+   p.setColor(dark?0xFFFFF3D6:0xFFFFFFFF);cv.drawCircle(dx,dy,dp(3.5f),p);
+   // orbiting golden sparkles around the ring
+   for(int i=0;i<3;i++){double oa=Math.toRadians((nowMs/36.0+i*120)%360-90);
+    float ox=cx+(float)((r+dp(13))*Math.cos(oa)),oy=cy+(float)((r+dp(13))*Math.sin(oa));
+    float tw=0.55f+0.45f*(float)Math.sin(nowMs/320.0+i*2.1);
+    p.setColor(android.graphics.Color.argb((int)(200*tw),243,217,139));
+    cv.drawCircle(ox,oy,dp(2.6f)*tw+dp(1),p);}}}
  class MosqueSilhouette extends View{MosqueSilhouette(){super(MainActivity.this);}
   protected void onDraw(Canvas cv){
    Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -780,7 +800,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   int[] hj=hijriAdj(now);
   String[] wd={"রবিবার","সোমবার","মঙ্গলবার","বুধবার","বৃহস্পতিবার","শুক্রবার","শনিবার"};
   // --- date card (mockup) ---
-  LinearLayout dc=card();dc.setPadding(dp(20),dp(11),dp(16),dp(11));
+  LinearLayout dc=card();dc.setPadding(dp(20),dp(8),dp(16),dp(8));
   LinearLayout drow=row();
   LinearLayout dl=col();
   dl.addView(tv(wd[now.get(Calendar.DAY_OF_WEEK)-1],13,MUT,false));
@@ -791,7 +811,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   addGap(dl,3);
   TextView hijriChip=chip(Prayer.bn(hj[0])+" "+Prayer.HIJRI[hj[1]]+" "+Prayer.bn(hj[2])+" হিজরি",false);
   hijriChip.setBackground(round(dark?0xFF2C5B44:0xFFDCE6D2,16,0));
-  hijriChip.setTextColor(dark?0xFFF3EBD8:DEEP);hijriChip.setMinimumHeight(dp(34));hijriChip.setPadding(dp(14),dp(5),dp(14),dp(5));
+  hijriChip.setTextColor(dark?0xFFF3EBD8:DEEP);hijriChip.setMinimumHeight(dp(30));hijriChip.setPadding(dp(14),dp(5),dp(14),dp(5));
   LinearLayout chipWrap=row();chipWrap.addView(hijriChip);dl.addView(chipWrap);
   dl.addView(tv(Prayer.banglaDate(now)+" বঙ্গাব্দ"
     +(hj[1]==8?"  •  রমজানের "+Prayer.bn(hj[0])+"তম দিন":""),12,MUT,false));
@@ -816,7 +836,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   MosqueSilhouette ms=new MosqueSilhouette();
   FrameLayout.LayoutParams mslp=new FrameLayout.LayoutParams(-1,dp(112));
   mslp.gravity=Gravity.BOTTOM;heroF.addView(ms,mslp);
-  LinearLayout hc=col();hc.setPadding(dp(16),dp(14),dp(16),dp(14));
+  LinearLayout hc=col();hc.setPadding(dp(16),dp(10),dp(16),dp(12));
   TextView ht=heading(active?(toIftar?"ইফতারের বাকি সময়":"সেহরি শেষ হতে বাকি"):L("রমজান আসছে ইনশাআল্লাহ","Ramadan is coming"),18,TX);
   ht.setGravity(Gravity.CENTER);ht.setPadding(dp(46),0,dp(46),0);hc.addView(ht);
   // big golden ring
@@ -858,13 +878,13 @@ public class MainActivity extends Activity implements SensorEventListener{
     +new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.ENGLISH).format(ramadanStart().getTime()),false);
   LinearLayout pillWrap=row();pillWrap.setGravity(Gravity.CENTER);pillWrap.addView(pill);hc.addView(pillWrap);
   // Sehri / Iftar cards under the ring, like the picture
-  LinearLayout si=row();si.setPadding(0,dp(10),0,0);
+  LinearLayout si=row();si.setPadding(0,dp(8),0,0);
   String[][] siData={{"moon","SEHRI",L("সেহরি শেষ","Sehri ends"),fmtT(sehri)},
                      {"sunset","IFTAR",L("ইফতার","Iftar"),fmtT(ift)}};
   for(String[] d:siData){
    LinearLayout box=col();box.setGravity(Gravity.CENTER);
    box.setBackground(round(dark?0xE610382A:0xE6FFFDF7,22,GOLD));
-   box.setPadding(dp(10),dp(10),dp(10),dp(10));box.setElevation(dp(3));
+   box.setPadding(dp(10),dp(8),dp(10),dp(8));box.setElevation(dp(3));
    LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(0,-2,1);
    blp.setMargins(dp(4),0,dp(4),0);box.setLayoutParams(blp);
    LinearLayout bh=row();bh.setGravity(Gravity.CENTER);
@@ -884,7 +904,6 @@ public class MainActivity extends Activity implements SensorEventListener{
      .setMessage(Data.DUAS[0].split("\\|")[2]+"\n\nউচ্চারণ: "+Data.DUAS[0].split("\\|")[3]+"\nঅর্থ: "+Data.DUAS[0].split("\\|")[4])
      .setPositiveButton("ঠিক আছে",null).show();}),new LinearLayout.LayoutParams(0,-2,1));
   else tiles.addView(heroTile("bookmark",L("আজকের হাদিস","Today's Hadith"),"Hadith",v->show("hadith",true)),new LinearLayout.LayoutParams(0,-2,1));
-  hc.addView(tiles);
   heroF.addView(hc);
   // crescent top-right, small location icon top-left side of the picture
   CrescentView cres=new CrescentView();
@@ -896,6 +915,11 @@ public class MainActivity extends Activity implements SensorEventListener{
   lilp.gravity=Gravity.TOP|Gravity.START;lilp.setMargins(dp(12),dp(10),0,0);
   heroF.addView(locIc,lilp);locIc.bringToFront();
   page.addView(heroF);
+  // hero entry animation
+  heroF.setAlpha(0f);heroF.setTranslationY(dp(18));
+  heroF.animate().alpha(1f).translationY(0f).setDuration(550)
+   .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+  tiles.setPadding(dp(16),dp(2),dp(16),0);page.addView(tiles);
   // --- sunrise/sunset strip ---
   LinearLayout sc=card();sc.setPadding(dp(14),dp(10),dp(14),dp(10));LinearLayout srow=row();
   srow.addView(timeBox("sun",L("সূর্যোদয়","Sunrise"),fmtT(t.sunrise),false),new LinearLayout.LayoutParams(0,-2,1));
