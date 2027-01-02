@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="7.1";
+ static final String VERSION="7.2";
  String screen="home"; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -49,10 +49,10 @@ public class MainActivity extends Activity implements SensorEventListener{
  SensorManager sm; float azimuth=0,smoothAzimuth=-999f; boolean qiblaAligned=false; View compassView; TextView compassTxt;
  TextView countdownTxt; double countdownTargetH=-1; ArcView countdownArc; double countdownStartH=0;
  int BG,CARD,CARD2,TX,MUT,ACC,GOLD,LINE,SAGE,DEEP; boolean dark=true;
- Typeface SERIF,SANS,SEMIB,ARAB;
+ static Typeface SERIF,SANS,SEMIB,ARAB;
  // quran cache
  static class Surah{int n;String ar,en,mean,type;int ayahs;List<String[]> verses=new ArrayList<>();}
- List<Surah> surahs=null; int curSurah=1;
+ static List<Surah> surahs=null; int curSurah=1;
  static final String[] PRAY_BN={"ফজর","সূর্যোদয়","যোহর","আসর","মাগরিব","এশা"};
  static final String[] PRAY_EN={"Fajr","Sunrise","Dhuhr","Asr","Maghrib","Isha"};
  int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
@@ -87,7 +87,7 @@ public class MainActivity extends Activity implements SensorEventListener{
  }
  @Override protected void onCreate(Bundle b){super.onCreate(b);
   instance=this;P=getSharedPreferences("ramadan",MODE_PRIVATE);applyTheme();
-  try{SERIF=Typeface.createFromAsset(getAssets(),"fonts/serif_bn_bold.ttf");
+  if(SERIF==null)try{SERIF=Typeface.createFromAsset(getAssets(),"fonts/serif_bn_bold.ttf");
    SANS=Typeface.createFromAsset(getAssets(),"fonts/sans_bn.ttf");
    SEMIB=Typeface.createFromAsset(getAssets(),"fonts/sans_bn_semi.ttf");
    ARAB=Typeface.createFromAsset(getAssets(),"fonts/naskh_ar.ttf");}catch(Exception e){}
@@ -104,9 +104,14 @@ public class MainActivity extends Activity implements SensorEventListener{
  @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);
   int openSurah=i!=null?i.getIntExtra("open_player_surah",0):0;
   if(openSurah>=1&&openSurah<=114&&!splashActive){curSurah=openSurah;show("player",true);}}
+ void sensorForScreen(){
+  // Compass sensor only while the Qibla page is open — everywhere else
+  // it just burns battery and CPU on every page.
+  try{sm.unregisterListener(this);
+   if(screen.equals("qibla")){Sensor s=sm.getDefaultSensor(Sensor.TYPE_ORIENTATION);
+    if(s!=null)sm.registerListener(this,s,SensorManager.SENSOR_DELAY_UI);}}catch(Exception e){}}
  @Override protected void onResume(){super.onResume();
-  Sensor s=sm.getDefaultSensor(Sensor.TYPE_ORIENTATION);
-  if(s!=null)sm.registerListener(this,s,SensorManager.SENSOR_DELAY_UI);
+  sensorForScreen();
   applyTheme();scheduleAll(this);
   String dk=new SimpleDateFormat("yyyyMMdd",Locale.US).format(Calendar.getInstance().getTime());
   if(!splashActive&&root.getChildCount()>0&&!dk.equals(lastDayKey)&&!lastDayKey.isEmpty())show(screen,false,true);
@@ -154,7 +159,7 @@ public class MainActivity extends Activity implements SensorEventListener{
       if(countdownArc!=null){double span=countdownTargetH-countdownStartH;
        countdownArc.frac=span>0?Math.max(0,Math.min(1,(cmp-countdownStartH)/span)):0;
        countdownArc.invalidate();}
-      if(now.get(Calendar.SECOND)==0)show("home",false,true);}}
+      if(now.get(Calendar.SECOND)==0&&now.get(Calendar.MINUTE)%10==0)show("home",false,true);}}
    }catch(Exception e){}
    H.postDelayed(this,1000);}};H.postDelayed(ticker,1000);}
  void stopTicker(){if(ticker!=null)H.removeCallbacks(ticker);}
@@ -162,9 +167,12 @@ public class MainActivity extends Activity implements SensorEventListener{
  GradientDrawable round(int color,int r,int stroke){GradientDrawable g=new GradientDrawable();
   g.setColor(color);g.setCornerRadius(dp(r));if(stroke!=0)g.setStroke(dp(1),stroke);return g;}
  TextView tv(String s,float sp,int color,boolean bold){TextView t=new TextView(this);
-  // Fixed type scale in dp: some text was abnormally huge, some tiny,
-  // and phone font-scale made it worse. Clamp small labels up.
-  if(sp<12f)sp=12f;
+  // One type scale on every page (dp, immune to phone font-scale):
+  // 12.5 caption / 13.5 small / 15 body / 16 subtitle / 17 / 19 / 22 / 26.
+  // Anything a page asks for snaps to the scale, so no page drifts.
+  if(sp<=12.5f)sp=12.5f;else if(sp<=13.5f)sp=13.5f;else if(sp<=15f)sp=15f;
+  else if(sp<=16f)sp=16f;else if(sp<=17.5f)sp=17f;else if(sp<=20f)sp=19f;
+  else if(sp<=23f)sp=22f;else if(sp<=27f)sp=26f;
   t.setText(s);t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,sp);t.setTextColor(color);t.setLineSpacing(dp(3),1.12f);
   t.setTypeface(bold&&sp>=16.5f&&SERIF!=null?SERIF:bold&&SEMIB!=null?SEMIB:SANS);
   t.setIncludeFontPadding(true);return t;}
@@ -275,7 +283,7 @@ public class MainActivity extends Activity implements SensorEventListener{
     v.animate().scaleX(1f).scaleY(1f).setDuration(140).start();
    return false;});
   return b;}
- TextView chip(String s,boolean sel){TextView t=tv(s,13,sel?0xFFFFFFFF:TX,true);t.setMinimumHeight(dp(40));t.setGravity(Gravity.CENTER);
+ TextView chip(String s,boolean sel){TextView t=tv(s,13,sel?(dark?0xFF0B3527:0xFFFFFFFF):TX,true);t.setMinimumHeight(dp(40));t.setGravity(Gravity.CENTER);
   t.setBackground(round(sel?SAGE:CARD2,22,sel?0:LINE));t.setPadding(dp(16),dp(9),dp(16),dp(9));
   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-2,-2);lp.setMargins(dp(4),dp(4),dp(4),dp(4));
   t.setLayoutParams(lp);return t;}
@@ -394,6 +402,18 @@ public class MainActivity extends Activity implements SensorEventListener{
      cv.drawRoundRect(13.5f*u,4*u,20*u,10.5f*u,2.2f*u,2.2f*u,p);
      cv.drawRoundRect(4*u,13.5f*u,10.5f*u,20*u,2.2f*u,2.2f*u,p);
      cv.drawRoundRect(13.5f*u,13.5f*u,20*u,20*u,2.2f*u,2.2f*u,p);break;
+    case "mail":cv.drawRoundRect(3*u,5*u,21*u,19*u,2.5f*u,2.5f*u,p);
+     pa.moveTo(3.5f*u,6.5f*u);pa.lineTo(12*u,13*u);pa.lineTo(20.5f*u,6.5f*u);cv.drawPath(pa,p);break;
+    case "palette":pa.moveTo(12*u,3*u);pa.cubicTo(6*u,3*u,3*u,7*u,3*u,12*u);
+     pa.cubicTo(3*u,17*u,6.5f*u,21*u,11*u,21*u);pa.cubicTo(13*u,21*u,13.5f*u,19.5f*u,13*u,18*u);
+     pa.cubicTo(12.5f*u,16.5f*u,14*u,15.5f*u,16*u,15.5f*u);pa.cubicTo(19*u,15.5f*u,21*u,13*u,21*u,10*u);
+     pa.cubicTo(21*u,6*u,17*u,3*u,12*u,3*u);cv.drawPath(pa,p);
+     p.setStyle(Paint.Style.FILL);cv.drawCircle(7.5f*u,10*u,1.5f*u,p);cv.drawCircle(12*u,7.5f*u,1.5f*u,p);
+     cv.drawCircle(16.5f*u,10*u,1.5f*u,p);break;
+    case "theme":cv.drawCircle(12*u,12*u,9*u,p);
+     p.setStyle(Paint.Style.FILL);pa.moveTo(12*u,3*u);
+     pa.cubicTo(17*u,3*u,21*u,7*u,21*u,12*u);pa.cubicTo(21*u,17*u,17*u,21*u,12*u,21*u);pa.close();
+     cv.drawPath(pa,p);break;
     case "chevdown":pa.moveTo(6*u,9*u);pa.lineTo(12*u,15*u);pa.lineTo(18*u,9*u);cv.drawPath(pa,p);break;
     case "chevright":pa.moveTo(9*u,5*u);pa.lineTo(15*u,12*u);pa.lineTo(9*u,19*u);cv.drawPath(pa,p);break;
     case "list":cv.drawLine(8*u,6*u,21*u,6*u,p);cv.drawLine(8*u,12*u,21*u,12*u,p);cv.drawLine(8*u,18*u,21*u,18*u,p);
@@ -467,6 +487,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    if(stack.contains(scr)){while(!stack.isEmpty()&&!stack.peek().equals(scr))stack.pop();if(!stack.isEmpty())stack.pop();}
    else stack.push(screen);}
   screen=scr;compassView=null;compassTxt=null;countdownTxt=null;countdownArc=null;
+  if(sm!=null)sensorForScreen();
   LinearLayout shell=col();
   GradientDrawable shellBg=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
    dark?new int[]{0xFF07271D,0xFF041A13,0xFF03130E}:new int[]{0xFFFFF8EA,0xFFF6F1E6,0xFFEEF2E2});
@@ -515,9 +536,11 @@ public class MainActivity extends Activity implements SensorEventListener{
   // smooth page transition: content only (header + bottom nav stay still),
   // no stagger flash, and silent refreshes never re-animate
   if(!silent){
-   page.setAlpha(0f);page.setTranslationX(back?-dp(28):dp(28));
-   page.animate().alpha(1f).translationX(0).setDuration(240)
-    .setInterpolator(new DecelerateInterpolator()).start();}
+   page.setAlpha(0f);page.setTranslationX(back?-dp(20):dp(20));
+   page.setLayerType(View.LAYER_TYPE_HARDWARE,null);
+   page.animate().alpha(1f).translationX(0).setDuration(210)
+    .setInterpolator(new DecelerateInterpolator())
+    .withEndAction(()->{if(page!=null)page.setLayerType(View.LAYER_TYPE_NONE,null);}).start();}
  }
  LinearLayout header(String scr){
   LinearLayout h=row();h.setPadding(dp(10),dp(10),dp(10),dp(6));
@@ -1228,7 +1251,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   if(surahs!=null){done.run();return;}
   quranWaiters.add(done);if(quranLoading)return;quranLoading=true;quranFailed=false;
   new Thread(()->{try{
-   BufferedReader br=new BufferedReader(new InputStreamReader(getAssets().open("quran.txt"),"UTF-8"));
+   BufferedReader br=new BufferedReader(new InputStreamReader(getAssets().open("quran.txt"),"UTF-8"),65536);
    List<Surah> list=new ArrayList<>();Surah cur=null;String line;
    while((line=br.readLine())!=null){if(line.trim().isEmpty())continue;
     String[] pp=line.split("\\|",-1);
@@ -1254,7 +1277,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   r.addView(a,new LinearLayout.LayoutParams(0,-2,1));
   r.addView(b,new LinearLayout.LayoutParams(0,-2,1));
   return r;}
- void pageQuran(){
+ void pageQuran(){warmAudioHost();
   // Simple and clear: tabs, search, then all 114 surahs at once.
   hero(L("কুরআন","Quran"),L("সূরা বেছে নিন — পুরো সূরা একসাথে পড়ুন ও শুনুন","Pick a surah — read & listen to the whole surah"));
   page.addView(quranTabs(false));
@@ -1290,7 +1313,10 @@ public class MainActivity extends Activity implements SensorEventListener{
   search.addTextChangedListener(new TextWatcher(){
    public void beforeTextChanged(CharSequence s,int a,int b,int c){}
    public void onTextChanged(CharSequence s,int a,int b,int c){surahQuery=s.toString();
-    if(surahs!=null)renderSurahList(listBox,s.toString());}
+    H.removeCallbacksAndMessages("surahSearch");
+    if(surahs!=null){final String q=s.toString();
+     H.postAtTime(()->{if(screen.equals("quran"))renderSurahList(listBox,q);},
+      "surahSearch",android.os.SystemClock.uptimeMillis()+180);}}
    public void afterTextChanged(Editable s){}});
  }
  void pickJuz(){
@@ -1589,11 +1615,25 @@ public class MainActivity extends Activity implements SensorEventListener{
   else if(audioPrepared&&!audioPlaying())toggleSurahAudio(surahs.get(n-1));
  }
  class PlayerArtView extends View{Surah s;float frac=0;boolean playing=false;int maxDp=312;
+  Bitmap artCache=null;String artCacheKey="";
   PlayerArtView(Surah s){super(MainActivity.this);this.s=s;}
   protected void onMeasure(int w,int h){
    int sw=getResources().getDisplayMetrics().widthPixels;
    int size=Math.min(dp(maxDp),sw-dp(32));setMeasuredDimension(size,size);}
   protected void onDraw(Canvas cv){
+   // Static artwork is rendered once to a bitmap; each 500ms tick only
+   // blits it and redraws the thin progress arc — no pattern repaint.
+   String key=getWidth()+"x"+getHeight()+playerThemeId()+dark+s.n;
+   if(artCache==null||!key.equals(artCacheKey)){
+    artCache=Bitmap.createBitmap(Math.max(1,getWidth()),Math.max(1,getHeight()),Bitmap.Config.ARGB_8888);
+    drawArt(new Canvas(artCache));artCacheKey=key;}
+   cv.drawBitmap(artCache,0,0,null);
+   float cx=getWidth()/2f,cy=getHeight()/2f,r=Math.min(getWidth(),getHeight())/2f-dp(8);
+   Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(3));p.setStrokeCap(Paint.Cap.ROUND);
+   p.setColor(playerThemeColors()[3]);
+   cv.drawArc(cx-r,cy-r,cx+r,cy+r,-90,360*Math.max(0,Math.min(1,frac)),false,p);}
+  void drawArt(Canvas cv){
    float W=getWidth(),Hh=getHeight(),cx=W/2,cy=Hh/2,r=Math.min(W,Hh)/2-dp(8);
    Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
    // soft shadow + gold ring track + progress arc
@@ -1601,7 +1641,6 @@ public class MainActivity extends Activity implements SensorEventListener{
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(3));p.setStrokeCap(Paint.Cap.ROUND);
    int[] th=playerThemeColors();
    p.setColor(th[4]);cv.drawCircle(cx,cy,r,p);
-   p.setColor(th[3]);cv.drawArc(cx-r,cy-r,cx+r,cy+r,-90,360*Math.max(0,Math.min(1,frac)),false,p);
    // round artwork: emerald-to-night gradient, own design
    float ir=r-dp(9);
    Path clip=new Path();clip.addCircle(cx,cy,ir,Path.Direction.CW);
@@ -1982,21 +2021,22 @@ public class MainActivity extends Activity implements SensorEventListener{
        (int)(frac*surahs.get(audioSurah-1).ayahs)+1));
       ayahNowTxt.setText(L("আনুমানিক আয়াত ","Approx. ayah ")+num(ay)
        +" / "+num(surahs.get(audioSurah-1).ayahs));}
-     if(audioSurah>0&&pos>3000&&P.getBoolean("audio_resume_enabled",true))
-      P.edit().putInt("audio_pos_"+audioSurah,pos).apply();
-     if(pos/5000!=(pos-500)/5000)updateMediaSession();
+     if(pos/5000!=(pos-500)/5000){
+      if(audioSurah>0&&pos>3000&&P.getBoolean("audio_resume_enabled",true))
+       P.edit().putInt("audio_pos_"+audioSurah,pos).apply();
+      updateMediaSession();}
     }}catch(Exception ignored){}
    if(player!=null)H.postDelayed(this,500);}};
   H.post(audioTicker);}
  // ---------- professional player helpers ----------
- class WaveView extends View{int seed;float frac=0;
-  WaveView(int seed){super(MainActivity.this);this.seed=seed;}
-  protected void onDraw(Canvas cv){Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-   p.setStrokeCap(Paint.Cap.ROUND);
-   int bars=48;float w=getWidth(),h=getHeight(),bw=w/bars;
+ class WaveView extends View{int seed;float frac=0;final float[] amps=new float[48];
+  final Paint wp=new Paint(Paint.ANTI_ALIAS_FLAG);
+  WaveView(int seed){super(MainActivity.this);this.seed=seed;wp.setStrokeCap(Paint.Cap.ROUND);
    java.util.Random rnd=new java.util.Random(seed*7919L);
-   for(int i=0;i<bars;i++){float amp=0.25f+0.75f*Math.abs((float)Math.sin(i*0.55+seed)*0.6f+rnd.nextFloat()*0.4f);
-    float bh=Math.min(1f,amp)*h*0.92f;float x=bw*i+bw/2;
+   for(int i=0;i<48;i++)amps[i]=Math.min(1f,0.25f+0.75f*Math.abs((float)Math.sin(i*0.55+seed)*0.6f+rnd.nextFloat()*0.4f));}
+  protected void onDraw(Canvas cv){Paint p=wp;
+   int bars=48;float w=getWidth(),h=getHeight(),bw=w/bars;
+   for(int i=0;i<bars;i++){float bh=amps[i]*h*0.92f;float x=bw*i+bw/2;
     p.setColor(i/(float)bars<=frac?GOLD:(dark?0xFF2A5B44:0xFFCBDCC4));
     p.setStrokeWidth(Math.max(3f,bw*0.45f));
     cv.drawLine(x,(h-bh)/2,x,(h+bh)/2,p);}}}
@@ -2089,7 +2129,10 @@ public class MainActivity extends Activity implements SensorEventListener{
    // hides the notification media controls / seek bar.
    mediaSession.setActive(true);
   }catch(Exception e){mediaSession=null;}}
+ static Bitmap artBitmapCache=null; static String artBitmapKey="";
  Bitmap playerArtworkBitmap(){
+  String key=playerThemeId();
+  if(artBitmapCache!=null&&key.equals(artBitmapKey))return artBitmapCache;
   int[] th=playerThemeColors();int sz=512;
   Bitmap bm=Bitmap.createBitmap(sz,sz,Bitmap.Config.ARGB_8888);
   Canvas cv=new Canvas(bm);Paint pt=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -2110,7 +2153,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   dome.cubicTo(sz*0.30f,sz*0.58f,sz*0.42f,sz*0.54f,sz*0.50f,sz*0.44f);
   dome.cubicTo(sz*0.58f,sz*0.54f,sz*0.70f,sz*0.58f,sz*0.70f,sz*0.78f);
   dome.close();cv.drawPath(dome,pt);
-  return bm;}
+  artBitmapCache=bm;artBitmapKey=key;return bm;}
  void updateMediaSession(){
   ensureMediaSession();if(mediaSession==null)return;
   try{android.media.MediaMetadata.Builder mb=new android.media.MediaMetadata.Builder()
@@ -2141,6 +2184,12 @@ public class MainActivity extends Activity implements SensorEventListener{
       audioPlaying()?P.getFloat("audio_speed",1f):0f).build());
   }catch(Exception ignored){}}
  // ---------- AUDIO ----------
+ static boolean audioHostWarmed=false;
+ void warmAudioHost(){if(audioHostWarmed)return;audioHostWarmed=true;
+  // Resolve the audio CDN ahead of the tap so Play starts buffering
+  // immediately instead of waiting on DNS first.
+  new Thread(()->{try{java.net.InetAddress.getAllByName("cdn.islamic.network");}
+   catch(Exception e){audioHostWarmed=false;}}).start();}
  void playUrl(String url,String label){
   int keepSurah=audioSurah;boolean keepPl=audioFromPlaylist;
   stopAudio();audioSurah=keepSurah;audioFromPlaylist=keepPl;
@@ -2159,7 +2208,9 @@ public class MainActivity extends Activity implements SensorEventListener{
    player=new MediaPlayer();player.setAudioAttributes(new AudioAttributes.Builder()
     .setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
    player.setWakeMode(getApplicationContext(),PowerManager.PARTIAL_WAKE_LOCK);
-   player.setDataSource(url);
+   java.util.Map<String,String> hdrs=new java.util.HashMap<>();
+   hdrs.put("User-Agent","MyRamadan/"+VERSION+" (Android)");
+   player.setDataSource(getApplicationContext(),Uri.parse(url),hdrs);
    player.setOnBufferingUpdateListener((mp,pct)->{if(!audioPrepared)
     setAudioUi("…  "+num(pct)+"%",L("Buffer হচ্ছে…","Buffering…"));});
    player.setOnPreparedListener(mp->{if(player!=mp)return;audioPrepared=true;
@@ -2582,7 +2633,7 @@ public class MainActivity extends Activity implements SensorEventListener{
    notifOk?L("চালু আছে ✓","Allowed ✓"):L("বন্ধ — reminder আসবে না, tap করে চালু করুন","Off — tap to allow"),null,
    notifOk?null:v->{if(Build.VERSION.SDK_INT>=33)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},5);}));
   addDivider(c);
-  c.addView(settingRow("calendar",L("Exact alarm permission","Exact alarm permission"),
+  c.addView(settingRow("clock",L("Exact alarm permission","Exact alarm permission"),
    exactOk?L("চালু আছে ✓","Allowed ✓"):L("বন্ধ — সময়মতো reminder নাও আসতে পারে, tap করুন","Off — tap to allow"),null,
    exactOk?null:v->{try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
      Uri.parse("package:"+getPackageName())));}catch(Exception e){toast(L("Settings খোলা যায়নি","Cannot open settings"));}}));
@@ -2644,7 +2695,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   hero(L("সেটিংস","Settings"),L("আপনার মতো করে সাজান","Make it yours"));
   // appearance preview segmented
   LinearLayout c=styledCard(CARD,LINE);
-  c.addView(settingHead("sun",L("Appearance / Theme","Appearance / Theme")));
+  c.addView(settingHead("theme",L("Appearance / Theme","Appearance / Theme")));
   LinearLayout previews=row();
   String theme=P.getString("theme","dark");
   String[][] themes={{"dark","Dark","0xFF06231B","0xFFF3EBD8","moon"},{"mid","Mid","0xFF18382B","0xFFF3EBD8","moon"},{"light","Light","0xFFF6F1E6","0xFF17352B","sun"},{"system","System","0xFF7A9B7E","0xFFFFFFFF","gear"}};
@@ -2675,7 +2726,7 @@ public class MainActivity extends Activity implements SensorEventListener{
 
   // premium player theme picker
   LinearLayout cP=styledCard(CARD,LINE);
-  cP.addView(settingHead("star",L("Player Premium Theme","Player Premium Theme")));
+  cP.addView(settingHead("palette",L("Player Premium Theme","Player Premium Theme")));
   cP.addView(tv(L("Full player-এর রং বেছে নিন — সঙ্গে সঙ্গে বদলে যাবে ইনশাআল্লাহ।",
    "Pick the full player colours — applies at once."),12.5f,MUT,false));
   String[][] pThemes={{"emerald","সবুজ সোনালি","Emerald Gold"},
@@ -2722,7 +2773,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   page.addView(cL);
   // time adjustment
   LinearLayout ct=styledCard(CARD,LINE);
-  ct.addView(settingHead("calendar",L("সময় ঠিক করা","Adjust times")));
+  ct.addView(settingHead("clock",L("সময় ঠিক করা","Adjust times")));
   ct.addView(tv(L("নিজের মসজিদের সঙ্গে মেলাতে বদলান। সেহরি শেষ ফজরের পরে ও ইফতার সূর্যাস্তের আগে যাবে না। Karachi পদ্ধতি, হানাফি আসর।",
    "Adjust to your mosque. Sehri never after Fajr, Iftar never before sunset. Karachi method, Hanafi Asr."),12.5f,MUT,false));
   LinearLayout hrow=row();hrow.addView(tv(L("হিজরি তারিখ (বাংলাদেশের চাঁদ)","Hijri date (Bangladesh moon)"),15,TX,true),
@@ -2788,22 +2839,22 @@ public class MainActivity extends Activity implements SensorEventListener{
    hasFolder?L("Permission check করে এখনই backup করুন","Check permission and back up now")
             :L("আগে backup folder বেছে নিন","Choose a backup folder first"),null,v->refreshBackup()));
   addDivider(c2);
-  c2.addView(settingRow("upload","Restore",
+  c2.addView(settingRow("download","Restore",
    hasFolder?L("Backup folder থেকে হিসাব ফিরিয়ে আনুন","Restore data from the backup folder")
             :L("আগে backup folder বেছে নিন","Choose a backup folder first"),null,v->restoreFromFolder()));
   addDivider(c2);
-  c2.addView(settingRow("download","Backup Export","সব হিসাব file-এ save করুন",null,v->{
+  c2.addView(settingRow("upload","Backup Export","সব হিসাব file-এ save করুন",null,v->{
    Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("application/json");
    i.putExtra(Intent.EXTRA_TITLE,"my-ramadan-backup.json");startActivityForResult(i,43);}));
   addDivider(c2);
-  c2.addView(settingRow("upload","Backup Import","আগের backup file ফিরিয়ে আনুন",null,v->{
+  c2.addView(settingRow("download","Backup Import","আগের backup file ফিরিয়ে আনুন",null,v->{
    Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");startActivityForResult(i,44);}));
   addDivider(c2);
   c2.addView(settingRow("download","Update Check","My Ramadan v"+VERSION+"",null,v->checkUpdate(true)));
   addDivider(c2);
-  c2.addView(settingRow("bell",L("Auto Update Check","Auto update check"),L("App খুললে নতুন version খুঁজবে","Check on open"),styledSwitch("auto_update",true),null));
+  c2.addView(settingRow("refresh",L("Auto Update Check","Auto update check"),L("App খুললে নতুন version খুঁজবে","Check on open"),styledSwitch("auto_update",true),null));
   addDivider(c2);
-  c2.addView(settingRow("calendar",L("নতুন কী যোগ হলো","What's new"),"My Ramadan v"+VERSION+"",null,v->show("history",true)));
+  c2.addView(settingRow("star",L("নতুন কী যোগ হলো","What's new"),"My Ramadan v"+VERSION+"",null,v->show("history",true)));
   page.addView(c2);
   // more
   LinearLayout menu=styledCard(CARD,LINE);
@@ -2813,7 +2864,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   addDivider(menu);
   menu.addView(settingRow("person","Developer Info","Developer ও বাকি app",null,v->show("developer",true)));
   addDivider(menu);
-  menu.addView(settingRow("search","Bug Report","Email-এ সমস্যা জানান",null,v->{
+  menu.addView(settingRow("mail","Bug Report","Email-এ সমস্যা জানান",null,v->{
    String body="App: My Ramadan v"+VERSION+"\nPhone: "+Build.MANUFACTURER+" "+Build.MODEL
     +"\nAndroid: "+Build.VERSION.RELEASE+"\n\nসমস্যা লিখুন:\n";
    Intent i=new Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:whyitworks.science@gmail.com?subject="
@@ -2825,6 +2876,10 @@ public class MainActivity extends Activity implements SensorEventListener{
   hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
   LinearLayout c=styledCard(CARD,LINE);
   String[] items={
+   L("সব page-এ একই professional design — লেখা এখন একই size scale-এ (caption/body/subtitle/heading), কোনো page-এ লেখা বড়-ছোট নয়; Dark ও White দুই mode-এই রং পরিষ্কার","One professional design on every page — text now follows a single size scale (caption/body/subtitle/heading) so nothing drifts; colours stay clear in both Dark and White mode"),
+   L("Icon নাম অনুযায়ী ঠিক: Bug Report-এ mail, Auto Update-এ refresh, Restore/Import-এ download, Export-এ upload, Exact alarm ও সময় ঠিক করায় clock, Player theme-এ palette, Appearance-এ theme icon","Icons now match their names: mail for Bug Report, refresh for Auto Update, download for Restore/Import, upload for Export, clock for exact alarm and time adjustment, palette for player theme, theme icon for Appearance"),
+   L("Performance: page দ্রুত খুলবে (কুরআন ও font cache, search-এ অযথা list rebuild নয়), animation smooth, player artwork cache হয়ে প্রতি tick-এ আবার আঁকা হবে না, compass sensor শুধু কিবলা page-এ চলবে","Performance: pages open faster (Quran and font caching, no wasteful list rebuild while searching), smoother animation, player artwork is cached instead of repainted every tick, and the compass sensor runs only on the Qibla page"),
+   L("Audio তাড়াতাড়ি play হবে — কুরআন page খুললেই audio server-এর ঠিকানা আগেই তৈরি থাকে, Play চাপলেই buffer শুরু","Audio starts faster — the audio server address is prepared as soon as the Quran page opens, so buffering begins the moment you tap Play"),
    L("Full player লম্বায় বড় — গোল ছবি প্রায় পুরো width জুড়ে, buttonগুলোও বড়, নিচে খালি জায়গা আর নেই; তবু এক page-এই পুরো দেখা যাবে, scroll লাগবে না","Full player is taller and bigger — artwork nearly full width, larger buttons, no empty space at the bottom; still fits one page with no scroll"),
    L("Location icon উপরের bar-এ নয় — Timer page-এর countdown card-এর ভিতরে আর Calendar page-এর summary card-এর ভিতরে, যেখানে সেহরি-ইফতারের সময় দেখা যায় ওখানেই; এক জায়গায় বদলালে দুই জায়গাতেই same হবে","Location is no longer in the top bar — it sits inside the Timer countdown card and the Calendar summary card, where sehri/iftar times are shown; changing it once applies everywhere"),
    L("উপরের bar-এর icon গোছানো — বামে logo ও নাম, ডানে একই মাপের গোল Search, Notification ও Menu button সারিবদ্ধভাবে","Top bar icons tidied — logo and name on the left, equal round Search, Notification and Menu buttons in a neat row on the right"),
