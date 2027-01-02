@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="7.5";
+ static final String VERSION="7.6";
  String screen="home"; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -654,11 +654,11 @@ public class MainActivity extends Activity implements SensorEventListener{
    +Prayer.banglaDate(c)+" বঙ্গাব্দ • "+Prayer.bn(f.format(c.getTime()));
  }
  // ---------- HOME ----------
- class ArcView extends View{double frac;ArcView(double f){super(MainActivity.this);frac=f;}
+ class ArcView extends View{double frac;int sizeDp=260;
+  ArcView(double f){super(MainActivity.this);frac=f;}
+  ArcView(double f,int sz){super(MainActivity.this);frac=f;sizeDp=sz;}
   long animStart=0;boolean animRunning=false;
-  protected void onMeasure(int w,int h){android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
-   int ww=Math.min(dp(300),Math.min(dm.widthPixels-dp(72),(int)(dm.heightPixels*0.35f)));
-   setMeasuredDimension(ww,ww);}
+  protected void onMeasure(int w,int h){int ww=dp(sizeDp);setMeasuredDimension(ww,ww);}
   protected void onAttachedToWindow(){super.onAttachedToWindow();
    if(animStart==0)animStart=System.currentTimeMillis();
    if(!animRunning){animRunning=true;postDelayed(new Runnable(){public void run(){
@@ -789,44 +789,57 @@ public class MainActivity extends Activity implements SensorEventListener{
   return f;
  }
  void pageHome(){
+  // ONE-SCREEN TIMER PAGE (v7.6): date card + golden ring + Sehri/Iftar
+  // + Ayah/Hadith tiles + sunrise/sunset + 5 prayer times ALL fit in the
+  // visible area — no scroll, nothing cut. The ring is sized from the
+  // real screen height (minus header, bottom nav, status bar and the
+  // mini player when it is showing), so it shrinks/grows to fit instead
+  // of pushing content off-screen. Quick-go / dua / tracker live on
+  // Menu, Ibadah and Calendar — they are not lost, just not stacked here.
+  page.setPadding(0,0,0,dp(4));
+  android.util.DisplayMetrics dm=getResources().getDisplayMetrics();
+  float hDp=dm.heightPixels/dm.density, wDp=dm.widthPixels/dm.density;
+  float avail=hDp-178f-(player!=null?72f:0f);
+  int ringDp=(int)Math.min(288f,Math.min(wDp-68f,avail-352f));
+  if(ringDp<168)ringDp=168;
+  boolean smallRing=ringDp<215;
   Calendar now=Calendar.getInstance();Prayer.Times t=times(now);
   double cur=now.get(Calendar.HOUR_OF_DAY)+now.get(Calendar.MINUTE)/60.0+now.get(Calendar.SECOND)/3600.0;
   double sehri=sehriEnd(now),ift=iftar(now);
   boolean toIftar=cur>=sehri&&cur<ift;
   double target=toIftar?ift:sehri;
-  if(!toIftar&&cur>=ift){Calendar tm=(Calendar)now.clone();tm.add(Calendar.DAY_OF_MONTH,1);target=sehriEnd(tm)+24;}
+  Calendar tmw=(Calendar)now.clone();tmw.add(Calendar.DAY_OF_MONTH,1);
+  if(!toIftar&&cur>=ift)target=sehriEnd(tmw)+24;
   double start=toIftar?sehri:(cur>=ift?ift:ift-24);
   double frac=(cur-start)/Math.max(0.01,(target-start));
   int[] hj=hijriAdj(now);
+  boolean active=ramadanActive(now);
   String[] wd={"রবিবার","সোমবার","মঙ্গলবার","বুধবার","বৃহস্পতিবার","শুক্রবার","শনিবার"};
-  // --- date card (mockup) ---
-  LinearLayout dc=card();dc.setPadding(dp(20),dp(8),dp(16),dp(8));
+  String[] bnMon={"জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"};
+  // --- compact date card: Bangla date left, Hijri/Bangla year right ---
+  LinearLayout dc=card();dc.setPadding(dp(16),dp(7),dp(16),dp(7));
+  LinearLayout.LayoutParams dclp=new LinearLayout.LayoutParams(-1,-2);
+  dclp.setMargins(dp(16),dp(3),dp(16),dp(3));dc.setLayoutParams(dclp);
   LinearLayout drow=row();
   LinearLayout dl=col();
-  dl.addView(tv(wd[now.get(Calendar.DAY_OF_WEEK)-1],13,MUT,false));
-  String[] bnMon={"জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন","জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"};
   dl.addView(heading(Prayer.bn(now.get(Calendar.DAY_OF_MONTH))+" "+bnMon[now.get(Calendar.MONTH)]
     +" "+Prayer.bn(now.get(Calendar.YEAR)),19,TX));
-  dl.addView(tv(new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.ENGLISH).format(now.getTime()),12.5f,MUT,false));
-  addGap(dl,3);
-  TextView hijriChip=chip(Prayer.bn(hj[0])+" "+Prayer.HIJRI[hj[1]]+" "+Prayer.bn(hj[2])+" হিজরি",false);
-  hijriChip.setBackground(round(dark?0xFF2C5B44:0xFFDCE6D2,16,0));
-  hijriChip.setTextColor(dark?0xFFF3EBD8:DEEP);hijriChip.setMinimumHeight(dp(30));hijriChip.setPadding(dp(14),dp(5),dp(14),dp(5));
-  LinearLayout chipWrap=row();chipWrap.addView(hijriChip);dl.addView(chipWrap);
-  dl.addView(tv(Prayer.banglaDate(now)+" বঙ্গাব্দ"
-    +(hj[1]==8?"  •  রমজানের "+Prayer.bn(hj[0])+"তম দিন":""),12,MUT,false));
+  dl.addView(tv(wd[now.get(Calendar.DAY_OF_WEEK)-1]+" • "
+    +new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.ENGLISH).format(now.getTime()),12.5f,MUT,false));
   drow.addView(dl,new LinearLayout.LayoutParams(0,-2,1));
-  Calendar tmw=(Calendar)now.clone();tmw.add(Calendar.DAY_OF_MONTH,1);
-  boolean active=ramadanActive(now);
-  dc.addView(drow);page.addView(dc);
-  // --- hero countdown: approved timer picture ---
-  // Big golden ring, mosque silhouette + crescent, Sehri/Iftar cards.
-  // Before Ramadan the ring counts down to Ramadan (days + HMS);
-  // in Ramadan it counts to Sehri/Iftar. Location is only the small
-  // icon on the side of the picture — no location button/pill here.
+  LinearLayout dr=col();dr.setGravity(Gravity.RIGHT);
+  TextView hijriChip=tv(Prayer.bn(hj[0])+" "+Prayer.HIJRI[hj[1]]+" "+Prayer.bn(hj[2])+" হিজরি",13,dark?0xFFF3EBD8:DEEP,true);
+  hijriChip.setBackground(round(dark?0xFF2C5B44:0xFFDCE6D2,16,0));
+  hijriChip.setGravity(Gravity.CENTER);hijriChip.setPadding(dp(12),dp(4),dp(12),dp(4));
+  dr.addView(hijriChip);
+  TextView banglaYr=tv(Prayer.banglaDate(now)+" বঙ্গাব্দ"
+    +(hj[1]==8?"  •  রমজানের "+Prayer.bn(hj[0])+"তম দিন":""),12,MUT,false);
+  banglaYr.setGravity(Gravity.RIGHT);dr.addView(banglaYr);
+  drow.addView(dr);dc.addView(drow);page.addView(dc);
+  // --- hero countdown: golden ring, mosque silhouette + crescent ---
   FrameLayout heroF=new FrameLayout(this);
   LinearLayout.LayoutParams hlp=new LinearLayout.LayoutParams(-1,-2);
-  hlp.setMargins(dp(16),dp(4),dp(16),dp(4));heroF.setLayoutParams(hlp);
+  hlp.setMargins(dp(16),dp(3),dp(16),dp(3));heroF.setLayoutParams(hlp);
   GradientDrawable homeG=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
    dark?new int[]{0xFF0E3D2A,0xFF07271D,0xFF2E2408}:new int[]{0xFFFFF6DE,0xFFE9EFE0,0xFFF3E3B8});
   homeG.setCornerRadius(dp(32));homeG.setStroke(dp(1),GOLD);
@@ -834,39 +847,38 @@ public class MainActivity extends Activity implements SensorEventListener{
   heroF.setClipToOutline(true);
   heroF.setForeground(new PatternDrawable());
   MosqueSilhouette ms=new MosqueSilhouette();
-  FrameLayout.LayoutParams mslp=new FrameLayout.LayoutParams(-1,dp(112));
+  FrameLayout.LayoutParams mslp=new FrameLayout.LayoutParams(-1,dp(84));
   mslp.gravity=Gravity.BOTTOM;heroF.addView(ms,mslp);
-  LinearLayout hc=col();hc.setPadding(dp(16),dp(10),dp(16),dp(12));
+  LinearLayout hc=col();hc.setPadding(dp(14),dp(8),dp(14),dp(10));
   TextView ht=heading(active?(toIftar?"ইফতারের বাকি সময়":"সেহরি শেষ হতে বাকি"):L("রমজান আসছে ইনশাআল্লাহ","Ramadan is coming"),18,TX);
-  ht.setGravity(Gravity.CENTER);ht.setPadding(dp(46),0,dp(46),0);hc.addView(ht);
-  // big golden ring
+  ht.setGravity(Gravity.CENTER);ht.setPadding(dp(44),0,dp(44),0);hc.addView(ht);
   FrameLayout arcF=new FrameLayout(this);
   double ringFrac=frac;
   if(!active){Calendar rs=ramadanStart();rs.set(Calendar.HOUR_OF_DAY,0);rs.set(Calendar.MINUTE,0);
    rs.set(Calendar.SECOND,0);rs.set(Calendar.MILLISECOND,0);
    countdownRamadanMs=rs.getTimeInMillis();countdownRamadan=true;
    ringFrac=Math.max(0,Math.min(1,1-(countdownRamadanMs-now.getTimeInMillis())/(40.0*86400000L)));}
-  ArcView arc=new ArcView(ringFrac);countdownArc=arc;
+  ArcView arc=new ArcView(ringFrac,ringDp);countdownArc=arc;
   if(active){countdownTargetH=target;countdownStartH=start;}
-  FrameLayout.LayoutParams alp=new FrameLayout.LayoutParams(-2,-2);
+  FrameLayout.LayoutParams alp=new FrameLayout.LayoutParams(dp(ringDp),dp(ringDp));
   alp.gravity=Gravity.CENTER_HORIZONTAL;arcF.addView(arc,alp);
   LinearLayout center=col();center.setGravity(Gravity.CENTER);
   TextView until=tv("TIME LEFT UNTIL",12,GOLD,true);
   until.setGravity(Gravity.CENTER);until.setLetterSpacing(0.22f);center.addView(until);
-  TextView bigName=heading(active?(toIftar?L("ইফতার","Iftar"):L("সেহরি","Sehri")):L("রমজান","Ramadan"),26,TX);
+  TextView bigName=heading(active?(toIftar?L("ইফতার","Iftar"):L("সেহরি","Sehri")):L("রমজান","Ramadan"),smallRing?19:26,TX);
   bigName.setGravity(Gravity.CENTER);center.addView(bigName);
   if(!active){int dtr=daysToRamadan(now);
-   TextView big=heading(dtr>1?Prayer.bn(dtr)+" দিন বাকি":dtr==1?"আগামীকাল রমজান":"রমজান শুরু",26,GOLD);
+   TextView big=heading(dtr>1?Prayer.bn(dtr)+" দিন বাকি":dtr==1?"আগামীকাল রমজান":"রমজান শুরু",smallRing?19:26,GOLD);
    big.setGravity(Gravity.CENTER);center.addView(big);}
   countdownTxt=tv(active?remainHMS(target,now):remainDHMS(countdownRamadanMs-now.getTimeInMillis()),26,TX,true);
-  countdownTxt.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,active?42:34);
+  countdownTxt.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,smallRing?27:(active?40:34));
   countdownTxt.setGravity(Gravity.CENTER);countdownTxt.setLetterSpacing(0.02f);
   center.addView(countdownTxt);
   LinearLayout lab=row();lab.setGravity(Gravity.CENTER);
   String[] labs={"Hours","Minutes","Seconds"};
   for(int i=0;i<3;i++){LinearLayout lc=col();lc.setGravity(Gravity.CENTER);
    TextView b=tv(labs[i],12,GOLD,true);b.setGravity(Gravity.CENTER);b.setLetterSpacing(0.08f);lc.addView(b);
-   lab.addView(lc,new LinearLayout.LayoutParams(dp(84),-2));
+   lab.addView(lc,new LinearLayout.LayoutParams(dp(smallRing?62:80),-2));
    if(i<2)lab.addView(tv(" ",12,MUT,false));}
   center.addView(lab);
   FrameLayout.LayoutParams clp=new FrameLayout.LayoutParams(-1,-2);
@@ -876,159 +888,86 @@ public class MainActivity extends Activity implements SensorEventListener{
     +fmtT(toIftar?ift:cur>=ift?sehriEnd(tmw):sehri)
    :L("রমজান শুরু: ","Ramadan starts: ")
     +new SimpleDateFormat("EEEE, d MMMM yyyy",Locale.ENGLISH).format(ramadanStart().getTime()),false);
+  pill.setMinimumHeight(dp(30));pill.setPadding(dp(14),dp(4),dp(14),dp(4));
+  LinearLayout.LayoutParams pillLp=new LinearLayout.LayoutParams(-2,-2);
+  pillLp.setMargins(dp(4),dp(2),dp(4),dp(2));pill.setLayoutParams(pillLp);
   LinearLayout pillWrap=row();pillWrap.setGravity(Gravity.CENTER);pillWrap.addView(pill);hc.addView(pillWrap);
-  // Sehri / Iftar cards under the ring, like the picture
-  LinearLayout si=row();si.setPadding(0,dp(8),0,0);
+  // Sehri / Iftar compact cards under the ring
+  LinearLayout si=row();si.setPadding(0,dp(5),0,0);
   String[][] siData={{"moon","SEHRI",L("সেহরি শেষ","Sehri ends"),fmtT(sehri)},
                      {"sunset","IFTAR",L("ইফতার","Iftar"),fmtT(ift)}};
   for(String[] d:siData){
-   LinearLayout box=col();box.setGravity(Gravity.CENTER);
-   box.setBackground(round(dark?0xE610382A:0xE6FFFDF7,22,GOLD));
-   box.setPadding(dp(10),dp(8),dp(10),dp(8));box.setElevation(dp(3));
+   LinearLayout box=row();
+   box.setBackground(round(dark?0xE610382A:0xE6FFFDF7,20,GOLD));
+   box.setPadding(dp(10),dp(6),dp(10),dp(6));box.setElevation(dp(3));
    LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(0,-2,1);
    blp.setMargins(dp(4),0,dp(4),0);box.setLayoutParams(blp);
-   LinearLayout bh=row();bh.setGravity(Gravity.CENTER);
-   bh.addView(iconCircle(d[0],dark?0xFF1B4332:0xFFF1E8CF,GOLD,38,20));
+   box.addView(iconCircle(d[0],dark?0xFF1B4332:0xFFF1E8CF,GOLD,36,19));
    LinearLayout bt=col();bt.setPadding(dp(8),0,0,0);
-   TextView enT=tv(d[1],13,GOLD,true);enT.setLetterSpacing(0.12f);bt.addView(enT);
-   bt.addView(tv(d[2],12.5f,MUT,false));bh.addView(bt);box.addView(bh);
-   TextView tm=tv(d[3],22,TX,true);tm.setGravity(Gravity.CENTER);tm.setPadding(0,dp(4),0,0);
-   box.addView(tm);si.addView(box);}
+   TextView enT=tv(d[1]+" • "+d[2],12.5f,GOLD,true);enT.setSingleLine(true);bt.addView(enT);
+   bt.addView(tv(d[3],20,TX,true));
+   box.addView(bt,new LinearLayout.LayoutParams(0,-2,1));si.addView(box);}
   hc.addView(si);
-  LinearLayout tiles=row();tiles.setPadding(0,dp(10),0,0);
-  int[][] ayahs={{2,183},{2,186},{94,5},{94,6},{13,28},{65,3},{40,60},{2,152},{14,7},{3,139}};
-  int[] ta=ayahs[Math.abs(now.get(Calendar.DAY_OF_YEAR))%ayahs.length];
-  tiles.addView(heroTile("book",L("আজকের আয়াত","Today's Ayah"),"Quran "+ta[0]+":"+ta[1],v->showAyah(ta[0],ta[1])),new LinearLayout.LayoutParams(0,-2,1));
-  if(active)tiles.addView(heroTile("moon","রোজার নিয়ত","Tap to view",v->{
-    dlg().setTitle("রোজার নিয়ত")
-     .setMessage(Data.DUAS[0].split("\\|")[2]+"\n\nউচ্চারণ: "+Data.DUAS[0].split("\\|")[3]+"\nঅর্থ: "+Data.DUAS[0].split("\\|")[4])
-     .setPositiveButton("ঠিক আছে",null).show();}),new LinearLayout.LayoutParams(0,-2,1));
-  else tiles.addView(heroTile("bookmark",L("আজকের হাদিস","Today's Hadith"),"Hadith",v->show("hadith",true)),new LinearLayout.LayoutParams(0,-2,1));
   heroF.addView(hc);
-  // crescent top-right, small location icon top-left side of the picture
   CrescentView cres=new CrescentView();
-  FrameLayout.LayoutParams crlp=new FrameLayout.LayoutParams(dp(46),dp(46));
-  crlp.gravity=Gravity.TOP|Gravity.END;crlp.setMargins(0,dp(10),dp(12),0);
+  FrameLayout.LayoutParams crlp=new FrameLayout.LayoutParams(dp(42),dp(42));
+  crlp.gravity=Gravity.TOP|Gravity.END;crlp.setMargins(0,dp(8),dp(12),0);
   heroF.addView(cres,crlp);
   FrameLayout locIc=locationIcon();
-  FrameLayout.LayoutParams lilp=new FrameLayout.LayoutParams(dp(42),dp(42));
-  lilp.gravity=Gravity.TOP|Gravity.START;lilp.setMargins(dp(12),dp(10),0,0);
+  FrameLayout.LayoutParams lilp=new FrameLayout.LayoutParams(dp(40),dp(40));
+  lilp.gravity=Gravity.TOP|Gravity.START;lilp.setMargins(dp(12),dp(8),0,0);
   heroF.addView(locIc,lilp);locIc.bringToFront();
   page.addView(heroF);
-  // hero entry animation
-  heroF.setAlpha(0f);heroF.setTranslationY(dp(18));
-  heroF.animate().alpha(1f).translationY(0f).setDuration(550)
+  heroF.setAlpha(0f);heroF.setTranslationY(dp(14));
+  heroF.animate().alpha(1f).translationY(0f).setDuration(500)
    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-  tiles.setPadding(dp(16),dp(2),dp(16),0);page.addView(tiles);
-  // --- sunrise/sunset strip ---
-  LinearLayout sc=card();sc.setPadding(dp(14),dp(10),dp(14),dp(10));LinearLayout srow=row();
-  srow.addView(timeBox("sun",L("সূর্যোদয়","Sunrise"),fmtT(t.sunrise),false),new LinearLayout.LayoutParams(0,-2,1));
-  srow.addView(timeBox("sunset",L("সূর্যাস্ত","Sunset"),fmtT(t.maghrib),false),new LinearLayout.LayoutParams(0,-2,1));
-  sc.addView(srow);page.addView(sc);
-  // --- prayer list (mockup grouped) ---
-  LinearLayout ph=row();ph.setPadding(dp(20),dp(14),dp(20),dp(2));
-  LinearLayout pht=col();pht.addView(heading(L("আজকের ওয়াক্ত","Today's Prayers"),21,TX));
-  pht.addView(tv("Prayer Times",12,MUT,false));
-  ph.addView(pht,new LinearLayout.LayoutParams(0,-2,1));
-  TextView viewAll=chip("সব দেখুন ›",false);
+  // --- Ayah / Hadith (or Niyyat in Ramadan) tiles ---
+  LinearLayout tiles=row();tiles.setPadding(dp(12),dp(5),dp(12),0);
+  int[][] ayahs={{2,183},{2,186},{94,5},{94,6},{13,28},{65,3},{40,60},{2,152},{14,7},{3,139}};
+  int[] ta=ayahs[Math.abs(now.get(Calendar.DAY_OF_YEAR))%ayahs.length];
+  LinearLayout tile1=heroTile("book",L("আজকের আয়াত","Today's Ayah"),"Quran "+ta[0]+":"+ta[1],v->showAyah(ta[0],ta[1]));
+  tile1.setPadding(dp(12),dp(7),dp(10),dp(7));
+  tiles.addView(tile1,new LinearLayout.LayoutParams(0,-2,1));
+  LinearLayout tile2;
+  if(active)tile2=heroTile("moon","রোজার নিয়ত","Tap to view",v->{
+    dlg().setTitle("রোজার নিয়ত")
+     .setMessage(Data.DUAS[0].split("\\|")[2]+"\n\nউচ্চারণ: "+Data.DUAS[0].split("\\|")[3]+"\nঅর্থ: "+Data.DUAS[0].split("\\|")[4])
+     .setPositiveButton("ঠিক আছে",null).show();});
+  else tile2=heroTile("bookmark",L("আজকের হাদিস","Today's Hadith"),"Hadith",v->show("hadith",true));
+  tile2.setPadding(dp(12),dp(7),dp(10),dp(7));
+  tiles.addView(tile2,new LinearLayout.LayoutParams(0,-2,1));
+  page.addView(tiles);
+  // --- sunrise/sunset + all 5 prayer times in one compact card ---
+  LinearLayout pc=card();pc.setPadding(dp(14),dp(7),dp(14),dp(7));
+  LinearLayout.LayoutParams pclp=new LinearLayout.LayoutParams(-1,-2);
+  pclp.setMargins(dp(16),dp(5),dp(16),dp(2));pc.setLayoutParams(pclp);
+  LinearLayout ph=row();
+  TextView sunLine=tv(L("সূর্যোদয় ","Sunrise ")+fmtT(t.sunrise)+"   •   "+L("সূর্যাস্ত ","Sunset ")+fmtT(t.maghrib),13,MUT,true);
+  sunLine.setSingleLine(true);
+  ph.addView(sunLine,new LinearLayout.LayoutParams(0,-2,1));
+  TextView viewAll=tv(L("সব দেখুন ›","See all ›"),13,GOLD,true);
+  viewAll.setSingleLine(true);
   viewAll.setOnClickListener(v->show("calendar",true));ph.addView(viewAll);
-  page.addView(ph);
-  LinearLayout pc=card();pc.setPadding(dp(10),dp(8),dp(10),dp(8));
+  pc.addView(ph);
+  LinearLayout prow=row();prow.setPadding(0,dp(4),0,0);
   double[] pv={t.fajr,t.dhuhr,t.asr,t.maghrib,t.isha};
-  String[] icons={"sunrise","sun","asr","sunset","moon"};
-  int next=-1;for(int i=0;i<5;i++)if(pv[i]>cur){next=i;break;} boolean tomorrow=next<0; if(tomorrow)next=0;
+  int next=-1;for(int i=0;i<5;i++)if(pv[i]>cur){next=i;break;}
+  boolean tomorrow=next<0;if(tomorrow)next=0;
   for(int i=0;i<5;i++){
-   boolean isNext=i==next, passed=!tomorrow&&pv[i]<=cur;
-   LinearLayout r=row();r.setPadding(dp(10),dp(11),dp(10),dp(11));
-   if(isNext)r.setBackground(round(dark?0xFF2C5B44:SAGE,20,0));
-   r.addView(iconCircle(icons[i],isNext?(dark?0xFF3E6B50:0xFF9DBE9F):(dark?0xFF1B4332:0xFFF1E8CF),
-     isNext?0xFFF3EBD8:GOLD,44));
-   TextView nm=tv("   "+(en()?PRAY_EN[i==0?0:i+1]:PRAY_BN[i==0?0:i+1]+"  "+PRAY_EN[i==0?0:i+1]),15.5f,
-     isNext?0xFFFFFFFF:TX,isNext);
-   r.addView(nm,new LinearLayout.LayoutParams(0,-2,1));
+   boolean isNext=i==next,passed=!tomorrow&&pv[i]<=cur;
+   LinearLayout cell=col();cell.setGravity(Gravity.CENTER);
+   cell.setPadding(dp(2),dp(4),dp(2),dp(4));
+   if(isNext)cell.setBackground(round(dark?0xFF2C5B44:SAGE,16,GOLD));
+   LinearLayout.LayoutParams cellLp=new LinearLayout.LayoutParams(0,-2,1);
+   cellLp.setMargins(dp(2),0,dp(2),0);cell.setLayoutParams(cellLp);
+   TextView nm=tv(en()?PRAY_EN[i==0?0:i+1]:PRAY_BN[i==0?0:i+1],12.5f,
+     isNext?0xFFFFFFFF:(passed?MUT:TX),true);
+   nm.setGravity(Gravity.CENTER);nm.setSingleLine(true);cell.addView(nm);
    double showT=(tomorrow&&i==0)?times(tmw).fajr:pv[i];
-   if(isNext){r.addView(tv(fmtT(showT)+"  ",15.5f,0xFFFFFFFF,true));
-    TextView nowChip=chip(tomorrow?"আগামীকাল":"● পরের",false);
-    nowChip.setBackground(round(0xFFF3EBD8,18,0));nowChip.setTextColor(0xFF1E4636);
-    r.addView(nowChip);}
-   else{r.addView(tv(fmtT(showT),15.5f,TX,true));
-    if(passed){addGapH(r,8);
-     FrameLayout ck=new FrameLayout(this);ck.setBackground(round(SAGE,13,0));
-     ck.setLayoutParams(new LinearLayout.LayoutParams(dp(26),dp(26)));
-     Icon ci=new Icon("check",0xFFFFFFFF);
-     FrameLayout.LayoutParams cilp=new FrameLayout.LayoutParams(dp(17),dp(17));
-     cilp.gravity=Gravity.CENTER;ck.addView(ci,cilp);r.addView(ck);}}
-   pc.addView(r);
-   if(i<4){View dv=new View(this);dv.setBackgroundColor(LINE);
-    LinearLayout.LayoutParams dvp=new LinearLayout.LayoutParams(-1,dp(1));
-    dvp.setMargins(dp(64),0,dp(8),0);dv.setLayoutParams(dvp);pc.addView(dv);}}
-  pc.addView(tv(hj[1]==8?L("তারাবি: এশার পর  •  তাহাজ্জুদ: শেষ রাতে (ফজরের আগে)","Tarabi after Isha • Tahajjud late night")
-   :L("তাহাজ্জুদ: শেষ রাতে (ফজরের আগে)","Tahajjud late night"),12.5f,MUT,false));
-  page.addView(pc);
-  // --- ramadan tracker (only in Ramadan) ---
-  if(active){LinearLayout tc=card();
-  LinearLayout thr=row();
-  LinearLayout thl=col();thl.addView(heading(L("রমজান ট্র্যাকার","Ramadan Tracker"),20,TX));
-  thl.addView(tv("Ramadan Journey",12,MUT,false));
-  thr.addView(thl,new LinearLayout.LayoutParams(0,-2,1));
-  LinearLayout thr2=col();
-  TextView d1=tv(hj[1]==8?"দিন "+Prayer.bn(hj[0])+" / ৩০":"রমজান আসছে",13,MUT,false);
-  d1.setGravity(Gravity.RIGHT);thr2.addView(d1);
-  TextView d2=tv(hj[1]==8?"Day "+hj[0]+" of 30":"",12,MUT,false);
-  d2.setGravity(Gravity.RIGHT);thr2.addView(d2);
-  thr.addView(thr2);tc.addView(thr);
-  int kept=0;for(int i=1;i<=30;i++)if(P.getString(fastKey(i),"").equals("kept"))kept++;
-  for(int rowI=0;rowI<3;rowI++){LinearLayout dotRow=row();dotRow.setPadding(0,dp(7),0,0);
-   for(int j=1;j<=10;j++){int day=rowI*10+j;
-    boolean done=P.getString(fastKey(day),"").equals("kept");
-    boolean today=hj[1]==8&&hj[0]==day;
-    TextView dot=tv(Prayer.bn(day),12.5f,done||today?0xFFFFFFFF:MUT,true);
-    dot.setGravity(Gravity.CENTER);
-    dot.setBackground(round(done?SAGE:today?GOLD:(dark?0xFF1B4332:0xFFE4E9D8),18,today?GOLD:0));
-    LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(0,dp(34),1);
-    dlp.setMargins(dp(3),0,dp(3),0);dot.setLayoutParams(dlp);
-    dot.setPadding(0,dp(7),0,0);
-    final int dd=day;
-    dot.setContentDescription("Ramadan day "+dd);dot.setMinimumHeight(dp(40));
-    dot.setOnClickListener(v->{if(hj[1]==8&&dd>hj[0]){toast(L("ভবিষ্যতের রোজা এখন mark করা যাবে না","Future fast cannot be marked yet"));return;}
-     String curS=P.getString(fastKey(dd),"");
-     P.edit().putString(fastKey(dd),curS.equals("kept")?"":"kept").apply();show("home",false,true);});
-    dotRow.addView(dot);}
-   tc.addView(dotRow);}
-  TextView doneTxt=tv(Prayer.bn(kept)+"টি রোজা সম্পন্ন • আলহামদুলিল্লাহ",13.5f,TX,false);
-  doneTxt.setGravity(Gravity.CENTER);doneTxt.setPadding(0,dp(12),0,0);tc.addView(doneTxt);
-  ProgressBar tpb=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-  tpb.setMax(30);tpb.setProgress(kept);tpb.setProgressTintList(android.content.res.ColorStateList.valueOf(GOLD));tc.addView(tpb);
-  page.addView(tc);}
-  // quick actions
-  LinearLayout qc=card();qc.addView(heading(L("দ্রুত যান","Quick Go"),19,TX));
-  LinearLayout g1=row();
-  g1.addView(quick("dua","দোয়া","dua"),new LinearLayout.LayoutParams(0,-2,1));
-  g1.addView(quick("compass","কিবলা","qibla"),new LinearLayout.LayoutParams(0,-2,1));
-  g1.addView(quick("beads","তাসবিহ","tasbih"),new LinearLayout.LayoutParams(0,-2,1));
-  g1.addView(quick("star","৯৯ নাম","names"),new LinearLayout.LayoutParams(0,-2,1));
-  qc.addView(g1);page.addView(qc);
-  java.util.List<Integer> pool=new ArrayList<>();
-  for(int i=0;i<Data.DUAS.length;i++){String cat=Data.DUAS[i].split("\\|")[0];
-   if(hj[1]==8&&cat.equals("রমজান"))pool.add(i);
-   if(hj[1]==9&&hj[0]<=3&&cat.equals("ঈদ"))pool.add(i);}
-  if(pool.isEmpty())for(int i=0;i<Data.DUAS.length;i++){
-   String cat=Data.DUAS[i].split("\\|")[0];
-   if(!cat.equals("রমজান")&&!cat.equals("ঈদ"))pool.add(i);}
-  int di=pool.get(Math.abs(now.get(Calendar.DAY_OF_YEAR))%pool.size());
-  String[] d=Data.DUAS[di].split("\\|");
-  LinearLayout dcc=card();dcc.addView(heading("আজকের দোয়া — "+d[1],18,TX));
-  TextView ar=tv(d[2],22,GOLD,false);ar.setGravity(Gravity.RIGHT);
-  if(ARAB!=null)ar.setTypeface(ARAB);dcc.addView(ar);
-  dcc.addView(tv(d[3],15,ACC,false));dcc.addView(tv(d[4],15,TX,false));
-  dcc.addView(tv("সূত্র: "+d[5],12,MUT,false));
-  LinearLayout drr=row();
-  if(!Data.DUA_AUDIO[di].isEmpty()){Button play=btn(L("▶ Online তিলাওয়াত","▶ Online recitation"),true);
-   play.setOnClickListener(v->playDua(di,d[1]));
-   drr.addView(play,new LinearLayout.LayoutParams(0,-2,1));}
-  Button all=btn("সব দোয়া",false);all.setOnClickListener(v->show("dua",true));
-  drr.addView(all,new LinearLayout.LayoutParams(0,-2,1));
-  dcc.addView(drr);page.addView(dcc);
+   TextView tmv=tv(fmtT(showT),12.5f,isNext?0xFFFFFFFF:(passed?MUT:TX),isNext);
+   tmv.setGravity(Gravity.CENTER);tmv.setSingleLine(true);cell.addView(tmv);
+   prow.addView(cell);}
+  pc.addView(prow);page.addView(pc);
  }
  LinearLayout miniLabel(String icon,String bn,String val,String en){
   LinearLayout r=row();r.addView(new Icon(icon,GOLD));
