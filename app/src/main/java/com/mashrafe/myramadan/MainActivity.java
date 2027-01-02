@@ -8,7 +8,7 @@ import java.io.*;import java.net.*;import java.text.SimpleDateFormat;import java
 import org.json.*;
 public class MainActivity extends Activity implements SensorEventListener{
  SharedPreferences P; FrameLayout root; LinearLayout page; ScrollView scroll;
- static final String VERSION="6.9";
+ static final String VERSION="7.0";
  String screen="home"; String menuOpen=""; ArrayDeque<String> stack=new ArrayDeque<>();
  java.util.HashMap<String,Integer> scrollMap=new java.util.HashMap<>();
  String lastDayKey=""; int targetAyah=0; boolean quranLoading=false,quranFailed=false;
@@ -46,7 +46,7 @@ public class MainActivity extends Activity implements SensorEventListener{
   for(int x:v){if(b.length()>0)b.append(",");b.append(x);}P.edit().putString(key,b.toString()).apply();}
  void pushRecent(int n){java.util.List<Integer> r=csvInts("recent_surahs");r.remove((Integer)n);r.add(0,n);
   while(r.size()>10)r.remove(r.size()-1);saveCsv("recent_surahs",r);}
- SensorManager sm; float azimuth=0; View compassView; TextView compassTxt;
+ SensorManager sm; float azimuth=0,smoothAzimuth=-999f; boolean qiblaAligned=false; View compassView; TextView compassTxt;
  TextView countdownTxt; double countdownTargetH=-1; ArcView countdownArc; double countdownStartH=0;
  int BG,CARD,CARD2,TX,MUT,ACC,GOLD,LINE,SAGE,DEEP; boolean dark=true;
  Typeface SERIF,SANS,SEMIB,ARAB;
@@ -121,8 +121,23 @@ public class MainActivity extends Activity implements SensorEventListener{
  @Override protected void onPause(){super.onPause();sm.unregisterListener(this);stopTicker();
   if(scroll!=null)scrollMap.put(screen,scroll.getScrollY());}
  @Override protected void onDestroy(){stopAudio();super.onDestroy();}
- public void onSensorChanged(SensorEvent e){azimuth=e.values[0];if(compassView!=null)compassView.invalidate();
-  if(compassTxt!=null)compassTxt.setText(compassText());}
+ public void onSensorChanged(SensorEvent e){
+  // smooth the needle: low-pass filter with wrap-around so the dial
+  // glides instead of jittering with every sensor sample
+  float raw=e.values[0];
+  if(smoothAzimuth<-900f)smoothAzimuth=raw;
+  float d=((raw-smoothAzimuth+540f)%360f)-180f;
+  smoothAzimuth=(smoothAzimuth+d*0.18f+360f)%360f;
+  azimuth=smoothAzimuth;
+  if(compassView!=null)compassView.invalidate();
+  if(compassTxt!=null)compassTxt.setText(compassText());
+  double q=Prayer.qibla(lat(),lng());
+  double diff=Math.abs(((q-azimuth)%360+360)%360); if(diff>180)diff=360-diff;
+  boolean aligned=compassView!=null&&diff<5;
+  if(aligned&&!qiblaAligned){ // gentle buzz once when facing the Kaaba
+   try{Vibrator vb=(Vibrator)getSystemService(VIBRATOR_SERVICE);
+    if(vb!=null)vb.vibrate(VibrationEffect.createOneShot(60,VibrationEffect.DEFAULT_AMPLITUDE));}catch(Exception ignored){}}
+  qiblaAligned=aligned;}
  public void onAccuracyChanged(Sensor s,int a){}
  String compassText(){double q=Prayer.qibla(lat(),lng());
   double diff=((q-azimuth)%360+360)%360; if(diff>180)diff-=360;
@@ -536,7 +551,11 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout srch=iconCircle("search",CARD,ACC,36);srch.setContentDescription(L("খুঁজুন","Search"));
   srch.setOnClickListener(v->show("search",true));h.addView(srch);addGapH(h,6);
   LinearLayout bell=iconCircle("bell",CARD,ACC,36);bell.setContentDescription("Notifications");
-  bell.setOnClickListener(v->show("notifications",true));h.addView(bell);addGapH(h,6);
+  bell.setOnClickListener(v->show("notifications",true));h.addView(bell);
+  // Location button only on Timer (home) and Calendar pages — sehri/
+  // iftar/prayer times live there; other pages do not need it in header.
+  if(!scr.equals("home")&&!scr.equals("calendar"))return h;
+  addGapH(h,6);
   LinearLayout loc=row();loc.setBackground(round(CARD,18,LINE));
   loc.setPadding(dp(7),dp(7),dp(9),dp(7));loc.setElevation(dp(2));
   loc.setContentDescription(L("Location বদলান","Change location"));
@@ -2424,25 +2443,79 @@ public class MainActivity extends Activity implements SensorEventListener{
   LinearLayout c=card();
   c.addView(tv(locName()+" থেকে কাবা শরিফের দিক • দূরত্ব প্রায় "+Prayer.bn(String.format(Locale.US,"%,.0f",Prayer.distKm(lat(),lng())))+" কিমি",14,MUT,false));
   View comp=new View(this){
-   protected void onMeasure(int w,int h){int sw=getResources().getDisplayMetrics().widthPixels;int ww=Math.min(dp(280),sw-dp(80));setMeasuredDimension(ww,ww);}
-   protected void onDraw(Canvas cv){float cx=getWidth()/2f,cy=getHeight()/2f,r=getWidth()/2f-dp(8);
+   protected void onMeasure(int w,int h){int sw=getResources().getDisplayMetrics().widthPixels;int ww=Math.min(dp(320),sw-dp(64));setMeasuredDimension(ww,ww);}
+   float px(float cx,float dist,double deg){return cx+(float)(dist*Math.sin(Math.toRadians(deg)));}
+   float py(float cy,float dist,double deg){return cy-(float)(dist*Math.cos(Math.toRadians(deg)));}
+   protected void onDraw(Canvas cv){
+    float cx=getWidth()/2f,cy=getHeight()/2f,r=getWidth()/2f-dp(10);
     Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-    p.setColor(CARD2);cv.drawCircle(cx,cy,r,p);
-    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(LINE);cv.drawCircle(cx,cy,r,p);
-    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(16));
-    String[] dirs={"উ","পূ","দ","প"};
-    for(int i=0;i<4;i++){double a=Math.toRadians(i*90-azimuth);
-     p.setColor(i==0?GOLD:MUT);
-     cv.drawText(dirs[i],cx+(float)((r-dp(20))*Math.sin(a)),cy-(float)((r-dp(20))*Math.cos(a))+dp(6),p);}
-    double q=Math.toRadians(Prayer.qibla(lat(),lng())-azimuth);
-    float ex=cx+(float)((r-dp(38))*Math.sin(q)),ey=cy-(float)((r-dp(38))*Math.cos(q));
-    p.setColor(GOLD);p.setStrokeWidth(dp(5));p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);
-    cv.drawLine(cx,cy,ex,ey,p);
-    p.setStyle(Paint.Style.FILL);cv.drawCircle(ex,ey,dp(17),p);
-    p.setColor(0xFF062E26);p.setTextSize(dp(15));cv.drawText("কাবা",ex,ey+dp(5),p);
-    p.setColor(TX);cv.drawCircle(cx,cy,dp(6),p);}};
+    double qibla=Prayer.qibla(lat(),lng());
+    double diff=Math.abs(((qibla-azimuth)%360+360)%360); if(diff>180)diff=360-diff;
+    boolean aligned=diff<5;
+    // soft shadow + outer gold ring (pulsing glow when aligned)
+    p.setColor(0x33000000);cv.drawCircle(cx,cy+dp(4),r,p);
+    if(aligned){float pulse=0.5f+0.5f*(float)Math.sin(System.currentTimeMillis()/280.0);
+     p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(3)+dp(4)*pulse);
+     p.setColor((int)(90+110*pulse)<<24|(GOLD&0xFFFFFF));
+     cv.drawCircle(cx,cy,r-dp(2),p);postInvalidateDelayed(50);}
+    p.setStyle(Paint.Style.FILL);
+    p.setShader(new RadialGradient(cx,cy-dp(30),r,
+     dark?new int[]{0xFF1B4A38,0xFF0E3325,0xFF07241A}:new int[]{0xFFFFFFFF,0xFFF6F1E6,0xFFE9EFE0},
+     null,Shader.TileMode.CLAMP));
+    cv.drawCircle(cx,cy,r,p);p.setShader(null);
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2.5f));p.setColor(GOLD);cv.drawCircle(cx,cy,r-dp(1),p);
+    p.setStrokeWidth(dp(1));p.setColor(LINE);cv.drawCircle(cx,cy,r-dp(14),p);
+    // degree ticks rotating with the phone (smooth azimuth)
+    for(int deg=0;deg<360;deg+=5){
+     double a=deg-azimuth;boolean major=deg%30==0;
+     float r1=r-dp(major?26:20),r2=r-dp(15);
+     p.setStrokeWidth(dp(major?2:1));p.setColor(major?GOLD:MUT);
+     cv.drawLine(px(cx,r1,a),py(cy,r1,a),px(cx,r2,a),py(cy,r2,a),p);}
+    // degree numbers every 30
+    p.setStyle(Paint.Style.FILL);p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(11));
+    for(int deg=0;deg<360;deg+=30){double a=deg-azimuth;p.setColor(MUT);
+     cv.drawText(Prayer.bn(deg),px(cx,r-dp(40),a),py(cy,r-dp(40),a)+dp(4),p);}
+    // cardinal directions
+    String[] dirs={L("উত্তর","N"),L("পূর্ব","E"),L("দক্ষিণ","S"),L("পশ্চিম","W")};
+    p.setTextSize(dp(17));p.setTypeface(SEMIB);
+    for(int i=0;i<4;i++){double a=i*90-azimuth;
+     p.setColor(i==0?0xFFE05252:TX);
+     cv.drawText(dirs[i],px(cx,r-dp(64),a),py(cy,r-dp(64),a)+dp(6),p);}
+    // north arrow
+    double na=-azimuth;Path np=new Path();
+    np.moveTo(px(cx,r-dp(16),na),py(cy,r-dp(16),na));
+    np.lineTo(px(cx,r-dp(34),na-5),py(cy,r-dp(34),na-5));
+    np.lineTo(px(cx,r-dp(34),na+5),py(cy,r-dp(34),na+5));np.close();
+    p.setColor(0xFFE05252);cv.drawPath(np,p);
+    // qibla needle: gold arrow with tail
+    double q=qibla-azimuth;
+    float tipX=px(cx,r-dp(58),q),tipY=py(cy,r-dp(58),q);
+    p.setStrokeWidth(dp(5));p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);
+    p.setColor(aligned?0xFF3ECF7A:GOLD);
+    cv.drawLine(px(cx,dp(18),q+180),py(cy,dp(18),q+180),tipX,tipY,p);
+    Path ah=new Path();
+    ah.moveTo(px(cx,r-dp(44),q),py(cy,r-dp(44),q));
+    ah.lineTo(px(cx,r-dp(66),q-7),py(cy,r-dp(66),q-7));
+    ah.lineTo(px(cx,r-dp(66),q+7),py(cy,r-dp(66),q+7));ah.close();
+    p.setStyle(Paint.Style.FILL);cv.drawPath(ah,p);
+    // Kaaba marker at the needle tip
+    float kx=px(cx,r-dp(34),q),ky=py(cy,r-dp(34),q);
+    RectF kb=new RectF(kx-dp(17),ky-dp(14),kx+dp(17),ky+dp(14));
+    p.setColor(0xFF111111);cv.drawRoundRect(kb,dp(4),dp(4),p);
+    p.setColor(GOLD);cv.drawRect(kx-dp(17),ky-dp(8),kx+dp(17),ky-dp(3),p);
+    p.setColor(0xFF062E26);p.setTextSize(dp(12));p.setTypeface(SEMIB);
+    // fixed phone-direction marker at the top
+    Path tm=new Path();tm.moveTo(cx,dp(2));tm.lineTo(cx-dp(8),dp(16));tm.lineTo(cx+dp(8),dp(16));tm.close();
+    p.setColor(aligned?0xFF3ECF7A:GOLD);cv.drawPath(tm,p);
+    // centre hub
+    p.setColor(GOLD);cv.drawCircle(cx,cy,dp(11),p);
+    p.setColor(dark?0xFF07241A:0xFFFFFFFF);cv.drawCircle(cx,cy,dp(5),p);
+    p.setTypeface(SANS);}};
   LinearLayout rw=row();rw.setGravity(Gravity.CENTER);rw.addView(comp);c.addView(rw);
   compassView=comp;
+  comp.setAlpha(0f);comp.setScaleX(0.92f);comp.setScaleY(0.92f);
+  comp.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(550)
+   .setInterpolator(new OvershootInterpolator(1.2f)).start();
   compassTxt=tv(compassText(),17,GOLD,true);compassTxt.setGravity(Gravity.CENTER);c.addView(compassTxt);
   c.addView(tv("Phone সমতল ধরে আস্তে ঘুরান। সোনালি তীর কাবার দিকে। কাছের মসজিদ খুঁজতে map ব্যবহার করুন।",13,MUT,false));
   Button map=btn("কাছের মসজিদ (Map)",true);
@@ -2743,6 +2816,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   hero(L("নতুন কী যোগ হলো","What's New"),"My Ramadan v"+VERSION);
   LinearLayout c=styledCard(CARD,LINE);
   String[] items={
+   L("কিবলা compass professional: smooth ঘূর্ণন, degree tick, সোনালি তীর ও কাবা marker, ঠিক দিকে গেলে সবুজ glow ও হালকা vibration","Professional Qibla compass: smooth rotation, degree ticks, gold needle with Kaaba marker, green glow and a gentle buzz when aligned"),
+   L("Location button এখন শুধু Timer ও Calendar page-এ — অন্য page-এর উপরে আর থাকবে না","Location button now only on Timer and Calendar pages — no longer on top of other pages"),
    L("Player-এর নিচের button আর কাটা নয় — full player এক page-এই পুরো দেখা যাবে, scroll লাগবে না; shuffle/downloadসহ সব button ভিতরে","Player bottom buttons no longer cut — the full player fits one page with no scroll; shuffle, download and every button inside"),
    L("Player option-এ button লম্বা/লেখা কাটা ঠিক: Treble, sleep timerসহ সব option পুরো দেখাবে; option বদলালে সঙ্গে সঙ্গে selected দেখাবে","Player options fixed: no tall squeezed buttons or cut text — Treble, sleep timer and every option fully visible; selections update at once"),
    L("Notification bar-এ media control: আগের/পরের সূরা, Play/Pause, Stop ও seek bar — সব কাজ করবে; notification-এ tap করলে full player খুলবে","Notification bar media controls: previous/next surah, Play/Pause, Stop and seek bar — all working; tapping the notification opens the full player"),
