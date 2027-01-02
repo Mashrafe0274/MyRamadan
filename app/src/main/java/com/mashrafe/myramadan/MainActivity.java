@@ -425,11 +425,11 @@ public class MainActivity extends Activity implements SensorEventListener{
   v.setLayoutParams(new LinearLayout.LayoutParams(dp(w),1));l.addView(v);}
  FrameLayout bottomNav(String scr){
   FrameLayout wrap=new FrameLayout(this);
-  wrap.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(108)));wrap.setClipChildren(false);wrap.setClipToPadding(false);
+  wrap.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(100)));wrap.setClipChildren(false);wrap.setClipToPadding(false);
   LinearLayout n=row();n.setBackground(round(CARD,30,LINE));n.setElevation(dp(6));
-  n.setPadding(dp(8),dp(7),dp(8),dp(7));
-  FrameLayout.LayoutParams nlp=new FrameLayout.LayoutParams(-1,dp(68));
-  nlp.setMargins(dp(16),0,dp(16),dp(12));nlp.gravity=Gravity.BOTTOM;
+  n.setPadding(dp(8),dp(6),dp(8),dp(6));
+  FrameLayout.LayoutParams nlp=new FrameLayout.LayoutParams(-1,dp(72));
+  nlp.setMargins(dp(16),0,dp(16),dp(10));nlp.gravity=Gravity.BOTTOM;
   wrap.addView(n,nlp);
   String[][] items={{"calendar","ক্যালেন্ডার","Calendar","calendar"},
    {"ibadah","ইবাদত","Ibadah","beads"},null,
@@ -440,32 +440,36 @@ public class MainActivity extends Activity implements SensorEventListener{
    boolean sel=scr.equals(it[0])||(it[0].equals("quran")&&Arrays.asList("surah","hadith").contains(scr))
     ||(it[0].equals("ibadah")&&Arrays.asList("dua","tasbih","names","zakat","qibla").contains(scr))
     ||(it[0].equals("profile")&&Arrays.asList("settings","privacy","developer","features","location","search","history").contains(scr));
-   LinearLayout b=col();b.setGravity(Gravity.CENTER);b.setPadding(dp(4),dp(7),dp(4),dp(6));
+   LinearLayout b=col();b.setGravity(Gravity.CENTER);b.setPadding(dp(2),dp(4),dp(2),dp(4));
    if(sel)b.setBackground(round(dark?0xFF2C5B44:0xFFDCE6D2,24,0));
    Icon ic=new Icon(it[3],sel?(dark?0xFFF3EBD8:DEEP):MUT);
-   LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(dp(25),dp(25));
+   LinearLayout.LayoutParams ilp=new LinearLayout.LayoutParams(dp(24),dp(24));
    ilp.gravity=Gravity.CENTER_HORIZONTAL;ic.setLayoutParams(ilp);b.addView(ic);
-   TextView bn=tv(en()?it[2]:it[1],12,sel?TX:MUT,sel);bn.setGravity(Gravity.CENTER);b.addView(bn);
-   b.setContentDescription(it[2]);b.setMinimumHeight(dp(52));
+   TextView bn=tv(en()?it[2]:it[1],12,sel?TX:MUT,sel);bn.setGravity(Gravity.CENTER);
+   bn.setSingleLine(true);bn.setIncludeFontPadding(false);b.addView(bn);
+   b.setContentDescription(it[2]);b.setMinimumHeight(dp(56));
    b.setOnClickListener(v->{if(screen.equals(it[0])){if(scroll!=null)scroll.smoothScrollTo(0,0);return;}
     stack.clear();scrollMap.remove(it[0]);show(it[0],false);});
    n.addView(b,new LinearLayout.LayoutParams(0,-2,1));}
   // raised centre Timer button: always visible, app opens here (home)
   boolean homeSel=scr.equals("home");
-  LinearLayout centre=col();centre.setGravity(Gravity.CENTER);
-  centre.setContentDescription("Timer");centre.setElevation(dp(18));centre.setClipChildren(false);
+  LinearLayout centre=col();centre.setGravity(Gravity.CENTER_HORIZONTAL);
+  centre.setContentDescription("Timer");centre.setElevation(dp(10));centre.setClipChildren(false);
   FrameLayout circ=new FrameLayout(this);
-  circ.setBackground(round(homeSel?GOLD:(dark?0xFF2C5B44:0xFFDCE6D2),32,homeSel?0xFFF3EBD8:GOLD));
-  circ.setElevation(dp(18));
+  circ.setBackground(round(homeSel?GOLD:(dark?0xFF2C5B44:0xFFDCE6D2),25,homeSel?0xFFF3EBD8:GOLD));
+  circ.setElevation(dp(10));
   Icon ci=new Icon("clock",homeSel?0xFF1C2A1A:(dark?0xFFF3EBD8:DEEP));
-  FrameLayout.LayoutParams cilp=new FrameLayout.LayoutParams(dp(30),dp(30));
+  FrameLayout.LayoutParams cilp=new FrameLayout.LayoutParams(dp(24),dp(24));
   cilp.gravity=Gravity.CENTER;circ.addView(ci,cilp);
-  centre.addView(circ,new LinearLayout.LayoutParams(dp(64),dp(64)));
+  LinearLayout.LayoutParams cirlp=new LinearLayout.LayoutParams(dp(50),dp(50));
+  cirlp.gravity=Gravity.CENTER_HORIZONTAL;centre.addView(circ,cirlp);
   TextView cl=tv(en()?"Timer":"টাইমার",12,homeSel?GOLD:MUT,homeSel);
-  cl.setGravity(Gravity.CENTER);centre.addView(cl);
+  cl.setGravity(Gravity.CENTER);cl.setSingleLine(true);cl.setIncludeFontPadding(false);
+  LinearLayout.LayoutParams cllp=new LinearLayout.LayoutParams(-1,-2);
+  cllp.topMargin=dp(2);centre.addView(cl,cllp);
   centre.setOnClickListener(v->{if(screen.equals("home")){if(scroll!=null)scroll.smoothScrollTo(0,0);return;}
    stack.clear();scrollMap.remove("home");show("home",false);});
-  FrameLayout.LayoutParams clp=new FrameLayout.LayoutParams(dp(80),dp(104));
+  FrameLayout.LayoutParams clp=new FrameLayout.LayoutParams(dp(56),dp(72));
   clp.gravity=Gravity.TOP|Gravity.CENTER_HORIZONTAL;wrap.addView(centre,clp);centre.bringToFront();
   return wrap;
  }
@@ -1840,6 +1844,8 @@ public class MainActivity extends Activity implements SensorEventListener{
   cL.addView(settingHead("pin",L("Location ও Reminder","Location & Reminders")));
   cL.addView(settingRow("pin",locName(),"সেহরি, ইফতার ও নামাজ এই জায়গা অনুযায়ী",null,v->show("location",true)));
   addDivider(cL);
+  cL.addView(settingRow("bell",L("Notification","Notification"),L("শুধু রমজানে সেহরি ও ইফতার","Sehri & Iftar in Ramadan only"),styledSwitch("notif_on",true),null));
+  addDivider(cL);
   cL.addView(settingRow("moon","সেহরি reminder","সেহরি শেষের ৩০ মিনিট আগে",styledSwitch("rem_sehri",true),null));
   addDivider(cL);
   cL.addView(settingRow("sunset","ইফতার reminder","ইফতারের ১০ মিনিট আগে",styledSwitch("rem_iftar",true),null));
@@ -2338,7 +2344,7 @@ public class MainActivity extends Activity implements SensorEventListener{
     double ift=Math.max(t.maghrib,t.maghrib+P.getInt("off_iftar",0)/60.0);
     int[] hjA=Prayer.hijri(c,P.getInt("hijri_off",0));
     Calendar prev=(Calendar)c.clone();prev.add(Calendar.DAY_OF_MONTH,1);
-    boolean ramWindow=hjA[1]==8||Prayer.hijri(prev,P.getInt("hijri_off",0))[1]==8;
+    boolean ramWindow=P.getBoolean("notif_on",true)&&(hjA[1]==8||Prayer.hijri(prev,P.getInt("hijri_off",0))[1]==8);
     if(ramWindow&&P.getBoolean("rem_sehri",true))alarms.add(new Object[]{c,sehri-0.5,"সেহরির সময় হচ্ছে 🌙","সেহরি শেষ হতে ৩০ মিনিট বাকি ইনশাআল্লাহ"});
     if(ramWindow&&P.getBoolean("rem_iftar",true)){alarms.add(new Object[]{c,ift-10/60.0,"ইফতারের সময় হচ্ছে 🌙","ইফতারের ১০ মিনিট বাকি — দোয়া করুন ইনশাআল্লাহ"});
      alarms.add(new Object[]{c,ift,"ইফতারের সময় হয়েছে 🌙","বিসমিল্লাহ বলে ইফতার করুন ইনশাআল্লাহ"});}
